@@ -76,3 +76,18 @@ test('reword changes the message while preserving content',async t=>{
  await cmd('rewrite',{id,plan,head:plan[0].id})
  assert.equal((await g('log','-1','--format=%s')).trim(),'새 메시지')
 })
+test('hosting adapters validate service origin and keep tokens out of URLs',async()=>{
+ const {load,service}=require('../services.cjs')
+ const env={FJORD_JIRA_SITE:'sample',FJORD_JIRA_EMAIL:'test@example.org',FJORD_JIRA_TOKEN:'secret',FJORD_JIRA_PROJECT:'TEST'}
+ const result=await load('jira',env,async(url,o)=>{
+  assert.equal(new URL(url).hostname,'sample.atlassian.net')
+  assert(!url.includes('secret'));assert.equal(o.redirect,'error')
+  return {ok:true,json:async()=>({issues:[{key:'TEST-42',fields:{summary:'Issue title'}}]})}
+ })
+ assert.equal(result[0].title,'Issue title')
+ assert.throws(()=>service('jira',{...env,FJORD_JIRA_SITE:'bad/other'}))
+ for(const [provider,values] of Object.entries({bitbucket:{WORKSPACE:'acme',REPO:'repo'},azure:{ORG:'acme',PROJECT:'Test',REPO:'repo'},trello:{BOARD:'board',KEY:'key'}})){
+  const settings=Object.fromEntries(Object.entries({...values,TOKEN:'secret'}).map(([k,v])=>['FJORD_'+provider.toUpperCase()+'_'+k,v]))
+  assert(!service(provider,settings).url.includes('secret'))
+ }
+})

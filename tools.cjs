@@ -26,6 +26,21 @@ async function tools(root,d,{g,git,check,ref,file,hash,list,split}){
  const safeUrl=url=>check(/^(https:\/\/|ssh:\/\/|git@|\/|[A-Za-z]:[\\/])/.test(url))
  const stash=()=>{check(/^stash@\{\d+\}$/.test(n));return n}
  switch(d.op){
+ case 'service':return require('./services.cjs').load(d.kind)
+ case 'externalDiff':return g('difftool','--no-prompt',...(d.cached?['--cached']:[]),'--',file(n))
+ case 'externalEditor':{
+  const target=await regular(root,file(n))
+  check(/\.(txt|md|json|css|html|[cm]?js|ts|tsx|py|java|rs|kt|sql|xml|ya?ml)$/i.test(n),'텍스트 파일만 열 수 있습니다.')
+  check(process.versions.electron,'데스크톱 전용 기능입니다.')
+  const error=await require('electron').shell.openPath(target)
+  if(error)throw Error(error)
+  return true
+ }
+ case 'ssh':{
+  check(path.isAbsolute(n)&&!/['"$`\r\n]/.test(n)&& (await fs.stat(n)).isFile(),'개인 키 경로를 확인하세요.')
+  return g('config','--local','core.sshCommand',"ssh -o IdentitiesOnly=yes -i '"+n.replaceAll('\\','/')+"'")
+ }
+ case 'sshReset':return git(root,['config','--local','--unset-all','core.sshCommand'],'',[0,5])
  case 'files':return split(await g('ls-files','--cached','--others','--exclude-standard','-z'))
  case 'read':return textFile(root,file(n))
  case 'image':{

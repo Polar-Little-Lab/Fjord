@@ -9,7 +9,8 @@
     "test": "node --test",
     "dist": "electron-builder",
     "test:ui": "node scripts/verify-ui.cjs",
-    "test:desktop": "node scripts/desktop-smoke.cjs"
+    "test:desktop": "node scripts/desktop-smoke.cjs",
+    "postinstall": "node scripts/pty-permissions.cjs"
   },
   "devDependencies": {
     "electron": "45.3.1",
@@ -38,7 +39,8 @@
       "sequence.cjs",
       "node_modules/node-pty/**"
     ],
-    "npmRebuild": false
+    "npmRebuild": false,
+    "afterPack": "scripts/pty-permissions.cjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

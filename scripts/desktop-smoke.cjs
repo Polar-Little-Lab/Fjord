@@ -21,7 +21,7 @@ async function run(){
   await page.locator('[data-a=restoreTabs]').click()
   await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1})})
   await page.click('[data-a=terminal]')
-  await page.waitForSelector('[data-a=termTab]')
+  await page.waitForSelector('[data-a=termTab]').catch(async e=>{console.error(await page.locator('#toast').textContent());throw e})
   await page.keyboard.type('echo FJORD_OK')
   await page.keyboard.press('Enter')
   await page.waitForFunction(()=>[...document.querySelectorAll('.xterm-rows>div')].some(el=>el.textContent.trim()==='FJORD_OK'))

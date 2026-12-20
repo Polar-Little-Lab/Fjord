@@ -24,7 +24,7 @@ function extendMenu(items,a,v){
  if(a==='open')items.push(['alias','별칭 설정',v],['favorite','즐겨찾기 전환',v],['groupRepo','그룹에 추가',v])
  if(['working','cached'].includes(a)){
   if(s.changes.some(f=>f.name===v&&f.conflict))items.unshift(['conflict','충돌 편집기',v])
-  items.push(['edit','파일 편집',v],['filePatch','패치 내보내기',v])
+  items.push(['externalDiff','외부 비교 도구',v],['externalEditor','외부 편집기',v],['edit','파일 편집',v],['filePatch','패치 내보내기',v])
   if(a==='working'&&s.changes.some(f=>f.name===v&&f.x!=='?'&&!f.conflict))items.push(['discard','작업본 변경 폐기',v])
  }
  if(a==='remoteItem')items.push(['remoteEdit','URL 변경',v],['remoteDelete','연결 제거',v])
@@ -85,14 +85,14 @@ async function conflict(name){
 function settings(){
  options('환경설정',[
  ['theme','테마 · '+(pref.light?'밝게':'어둡게')],['zoom','화면 배율'],['fetchInterval','자동 Fetch 주기 · '+(pref.fetch||0)+'분'],['restoreTabs','시작 시 탭 복원 · '+(pref.restore?'켜짐':'꺼짐')],
- ['left','좌측 패널 토글'],['right','우측 패널 토글'],['compact','그래프 열 간소화'],['provider','GitHub / GitLab 선택'],['profiles','프로필 관리'],['diagnostics','시스템 정보'],['keys','키보드 단축키'],
- ...(s?[['user.name','저장소 작성자 이름'],['user.email','저장소 이메일'],['commit.gpgsign','커밋 서명 설정'],['signkey','서명 키 지정'],['template','커밋 메시지 템플릿'],['hooks','Git 훅 목록'],['sparse','Sparse Checkout 경로'],['sparseOff','Sparse Checkout 해제'],['backups','파일 복구본']]:[])])
+ ['left','좌측 패널 토글'],['right','우측 패널 토글'],['compact','그래프 열 간소화'],['integrations','외부 서비스 연동'],['profiles','프로필 관리'],['diagnostics','시스템 정보'],['keys','키보드 단축키'],
+ ...(s?[['user.name','저장소 작성자 이름'],['user.email','저장소 이메일'],['commit.gpgsign','커밋 서명 설정'],['ssh','SSH 키 경로 지정'],['sshReset','SSH 기본값 복원'],['signkey','서명 키 지정'],['template','커밋 메시지 템플릿'],['hooks','Git 훅 목록'],['sparse','Sparse Checkout 경로'],['sparseOff','Sparse Checkout 해제'],['backups','파일 복구본']]:[])])
 }
 const extra={
  settings,conflict,
  pickTab:()=>options('저장소 탭',tabs.map(t=>['open',t,t])),
  workspaces:()=>options('워크스페이스',[
-  ['new','저장소 열기'],['clone','복제'],['init','초기화'],
+  ['new','저장소 열기'],['clone','복제'],['init','초기화'],['shareGroup','그룹 내보내기'],['importGroup','그룹 가져오기'],
   ...Object.keys(pref.groups).map(k=>['openGroup','그룹 · '+k,k]),
   ...recents.slice().sort((a,b)=>+pref.stars.includes(b)- +pref.stars.includes(a)).map(t=>['open',(pref.stars.includes(t)?'★ ':'')+(pref.aliases[t]||t),t])]),
  alias:v=>ask('탭 별칭',[['alias','표시할 이름']],d=>{pref.aliases[v]=d.alias;persist();render()}),
@@ -298,3 +298,33 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&k==='tab'&&tabs.length){e.preventDefault();go('open',tabs[(tabs.indexOf(s?.root)+(e.shiftKey?-1:1)+tabs.length)%tabs.length]);return}
  if(a){e.stopImmediatePropagation();e.preventDefault();go(a)}
 },true)
+Object.assign(extra,{
+ integrations:()=>options('외부 서비스',[
+  ['provider','GitHub / GitLab 기본 설정'],['service','Bitbucket Cloud PR','bitbucket'],['service','Azure DevOps PR','azure'],['service','Jira Cloud 이슈','jira'],['service','Trello 카드','trello']
+ ]),
+ service:async kind=>{
+  const list=await api('service',{kind})
+  options(kind,list.map(item=>['serviceItem',item.id+' · '+item.title,JSON.stringify(item)]))
+ },
+ serviceItem:data=>{const item=JSON.parse(data);simple(item.title,item.description+'\n'+item.url)},
+ shareGroup:()=>options('공유할 그룹',Object.keys(pref.groups).map(group=>['exportGroup',group,group])),
+ exportGroup:v=>{
+  if(confirm('그룹에 포함된 로컬 경로가 파일에 기록됩니다. 내보낼까요?'))download(JSON.stringify({name:v,paths:pref.groups[v]},null,2),'fjord-workspace.json')
+ },
+ importGroup:()=>{
+  modal('워크스페이스 가져오기','<input type="file" id="groupFile" accept=".json">')
+  $('#groupFile').onchange=async e=>{
+   const f=e.target.files[0];if(!f)return
+   try{
+    const {name,paths}=JSON.parse(await f.text())
+    if(!name||typeof name!=='string'||name in Object.prototype||!Array.isArray(paths)||paths.length>50||!paths.every(p=>typeof p==='string'))throw Error()
+    if(confirm(name+' 그룹을 저장할까요? 기존 동명 그룹을 대체합니다.\n'+paths.join('\n'))){pref.groups[name]=paths;persist()}
+    dialog.close()
+   }catch{alert('그룹 파일을 확인하세요.')}
+  }
+ },
+ externalDiff:async name=>{if(confirm('Git에 설정된 외부 비교 도구를 실행할까요?'))await api('externalDiff',{name,cached:staged})},
+ externalEditor:async name=>{if(confirm('시스템 기본 편집기로 열까요?'))await api('externalEditor',{name})},
+ ssh:()=>ask('저장소 SSH 키',[['name','로컬 개인 키 절대 경로']],d=>change('ssh',d,'이 저장소의 core.sshCommand 설정을 변경할까요?')),
+ sshReset:()=>change('sshReset',{},'이 저장소의 SSH 명령 설정을 제거할까요?')
+})
