@@ -107,6 +107,7 @@ async function api(op, data = {}) {
 function form(title, fields, submit = '확인') {
   if (dialog.open) dialog.close()
   dialog.classList.remove('wide')
+  dialog.onkeydown = null
   dialog.setAttribute('aria-label', title)
   dialog.innerHTML =
     '<form method="dialog"><h3 id="formHeading">' +
@@ -117,13 +118,10 @@ function form(title, fields, submit = '확인') {
         ([key, label, value = '', type = 'text']) =>
           '<label>' +
           esc(label) +
-          '<div class="flex"><input required type="' +
-          type +
-          '" name="' +
-          key +
-          '" value="' +
-          esc(value) +
-          '">' +
+          '<div class="flex">' +
+          (type === 'textarea'
+            ? '<textarea required name="' + key + '">' + esc(value) + '</textarea>'
+            : '<input required type="' + type + '" name="' + key + '" value="' + esc(value) + '">') +
           (key === 'root' && document.body.dataset.native === 'yes' ? btn('pick', 'FolderOpen') : '') +
           '</div></label>',
       )
@@ -948,19 +946,29 @@ const commands = [
   ['wip', '작업 폴더'],
 ]
 function palette() {
-  dialog.innerHTML = '<input placeholder="작업 검색" style="width:100%"><div></div>'
-  dialog.onclose = null
-  dialog.showModal()
-  const input = dialog.querySelector('input')
-  input.oninput = () =>
-    (dialog.querySelector('div').innerHTML = (s ? commands : commands.slice(0, 3))
-      .filter(([a, t]) => (a + t).toLowerCase().includes(input.value.toLowerCase()))
-      .map(([a, t]) => btn(a, null, t, '', 'choice'))
-      .join(''))
-  input.onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.isComposing) dialog.querySelector('button')?.click()
-  }
-  input.oninput()
+  const common = [
+    ['home', '새 탭'],
+    ['homeSection', '저장소 관리', 'all'],
+    ['workspaces', '워크스페이스'],
+    ['keys', '키보드 단축키'],
+  ]
+  options(
+    '작업 검색',
+    s
+      ? [
+          ...commands,
+          ...common,
+          ['launch', 'Launchpad'],
+          ['terminal', '터미널'],
+          ['hooks', 'Git 훅 관리'],
+          ['accountCenter', 'GitHub · GitLab 계정'],
+          ['files', '파일 검색'],
+          ['sparse', 'Sparse Checkout'],
+          ['template', '커밋 템플릿'],
+          ['importPatch', '패치 적용'],
+        ]
+      : [...commands.slice(0, 3), ...common, ['settings', '환경설정']],
+  )
 }
 function toggleLayout(a) {
   document.body.classList.toggle(a === 'compact' ? a : a + 'off')
@@ -1441,13 +1449,36 @@ async function rebasePlan(id) {
   const head = s.head,
     root = s.root,
     plan = await api('plan', { id })
-  if (s.root !== root) return
-  dialog.onclose = null
-  dialog.innerHTML =
-    '<h3>대화형 리베이스</h3><p class="dim">오래된 커밋부터 적용합니다. 행을 끌어 순서를 바꾸세요.</p><div id="steps"></div><br><div class="flex">' +
-    btn('cancel', null, '취소') +
-    grow +
-    '<button class="primary" id="rewriteNow">이력 다시 쓰기</button></div>'
+  if (s?.root !== root || s.head !== head) return
+  modal(
+    '대화형 리베이스',
+    '<p class="dim">오래된 커밋부터 적용합니다. 행을 끌거나 Alt + ↑ / ↓로 순서를 바꿀 수 있습니다.</p><div id="steps"></div><p id="planWarning" role="status" hidden></p><div class="flex formActions">' +
+      grow +
+      btn('cancel', null, '취소') +
+      '<button class="primary" id="rewriteNow">이력 다시 쓰기</button></div>',
+    true,
+  )
+  function validate() {
+    const first = plan.find((c) => c.action !== 'drop')
+    let issue = ''
+    if (!first || !['pick', 'reword'].includes(first.action))
+      issue = '첫 번째로 남길 커밋은 pick 또는 reword를 선택하세요.'
+    else if (plan.some((c) => c.action === 'reword')) {
+      if (plan.some((c) => ['squash', 'fixup'].includes(c.action)))
+        issue = '메시지 수정과 커밋 합치기는 따로 실행하세요.'
+      else if (plan.some((c) => c.action === 'reword' && !c.message?.trim()))
+        issue = '새 커밋 메시지를 입력하세요.'
+    }
+    $('#planWarning').hidden = !issue
+    $('#planWarning').textContent = issue
+    $('#rewriteNow').disabled = !!issue
+  }
+  function move(from, to) {
+    if (!plan[from] || !plan[to] || from === to) return
+    plan.splice(to, 0, plan.splice(from, 1)[0])
+    draw()
+    $$('#steps select')[to].focus()
+  }
   function draw() {
     $('#steps').innerHTML = plan
       .map(
@@ -1468,22 +1499,38 @@ async function rebasePlan(id) {
       )
       .join('')
     $$('#steps>div').forEach((b, i) => {
+      b.querySelector('select').setAttribute('aria-label', plan[i].title + ' 작업')
+      b.onkeydown = (e) => {
+        if (e.altKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
+          e.preventDefault()
+          move(i, i + (e.key === 'ArrowUp' ? -1 : 1))
+        }
+      }
       b.querySelector('select').onchange = (e) => {
         plan[i].action = e.target.value
         const old = b.querySelector('input')
         if (old) old.remove()
         if (e.target.value === 'reword') {
           const field = document.createElement('input')
-          field.value = plan[i].message = plan[i].title
-          field.oninput = () => (plan[i].message = field.value)
+          field.value = plan[i].message ??= plan[i].title
+          field.setAttribute('aria-label', '새 커밋 메시지')
+          field.oninput = () => {
+            plan[i].message = field.value
+            validate()
+          }
           b.append(field)
           field.focus()
         }
+        validate()
       }
       if (plan[i].action === 'reword') {
         const field = document.createElement('input')
         field.value = plan[i].message
-        field.oninput = () => (plan[i].message = field.value)
+        field.setAttribute('aria-label', '새 커밋 메시지')
+        field.oninput = () => {
+          plan[i].message = field.value
+          validate()
+        }
         b.append(field)
       }
       b.ondragstart = (e) => e.dataTransfer.setData('text/plain', String(i))
@@ -1491,15 +1538,12 @@ async function rebasePlan(id) {
       b.ondrop = (e) => {
         e.preventDefault()
         const j = Number(e.dataTransfer.getData('text/plain'))
-        if (plan[j]) {
-          plan.splice(i, 0, plan.splice(j, 1)[0])
-          draw()
-        }
+        if (e.dataTransfer.getData('text/plain') !== '') move(j, i)
       }
     })
+    validate()
   }
   draw()
-  dialog.showModal()
   $('#rewriteNow').onclick = () => {
     dialog.close()
     change('rewrite', { id, head, plan }, '커밋 ID가 바뀔 수 있습니다. 이력을 다시 쓸까요?').catch((e) =>
@@ -1559,6 +1603,7 @@ function splitDiff(source) {
     added = []
   function append(l, r) {
     const row = document.createElement('div')
+    if (l.startsWith('@@ ')) row.className = 'changeAnchor'
     for (const value of [l, r]) {
       const cell = document.createElement('span')
       cell.textContent = value

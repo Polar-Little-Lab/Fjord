@@ -59,7 +59,15 @@ function modal(title, body, wide = false) {
   dialog.classList.toggle('wide', wide)
   dialog.setAttribute('aria-label', title)
   dialog.innerHTML =
-    '<div class="flex"><h3>' + esc(title) + '</h3>' + grow + btn('cancel', 'X') + '</div>' + body
+    '<div class="flex"><h3 title="' +
+    esc(title) +
+    '">' +
+    esc(title) +
+    '</h3>' +
+    grow +
+    btn('cancel', 'X') +
+    '</div>' +
+    body
   dialog.showModal()
 }
 dialog.addEventListener('close', () => {
@@ -76,25 +84,57 @@ dialog.addEventListener('click', (e) => {
 function options(title, items) {
   modal(title, '<input id="findOption" placeholder="검색" style="width:100%"><div id="choices"></div>')
   const input = $('#findOption')
-  input.oninput = () =>
-    ($('#choices').innerHTML = items
-      .filter(([, t]) => t.toLowerCase().includes(input.value.toLowerCase()))
-      .slice(0, 300)
-      .map(([a, t, v]) => btn(a, null, t, v, 'choice'))
-      .join(''))
+  input.setAttribute('aria-label', title + ' 검색')
+  const list = $('#choices')
+  input.oninput = () => {
+    const q = input.value.trim().toLowerCase()
+    const matches = items.filter(([a, t]) => (t + ' ' + a).toLowerCase().includes(q))
+    let count = 0
+    function append() {
+      const page = matches.slice(count, count + 300)
+      list.querySelector('.loadOptions')?.remove()
+      list.insertAdjacentHTML('beforeend', page.map(([a, t, v]) => btn(a, null, t, v, 'choice')).join(''))
+      count += page.length
+      if (count < matches.length) {
+        const more = document.createElement('button')
+        more.className = 'loadOptions'
+        more.textContent = '더 보기 · ' + count + ' / ' + matches.length
+        more.onclick = () => {
+          const next = count
+          append()
+          list.querySelectorAll('.choice')[next]?.focus()
+        }
+        list.append(more)
+      }
+    }
+    list.innerHTML = matches.length
+      ? ''
+      : '<p class="emptyOptions" role="status">' +
+        (q ? '검색 결과가 없습니다.' : '표시할 항목이 없습니다.') +
+        '</p>'
+    append()
+    list.scrollTop = 0
+  }
   input.oninput()
   dialog.onkeydown = (e) => {
-    if (!$('#findOption') || e.isComposing) return
-    const choices = $$('#choices button')
-    const i = choices.indexOf(document.activeElement)
+    if (!input.isConnected || e.isComposing) return
+    const choices = $$('#choices button'),
+      i = choices.indexOf(document.activeElement)
+    if (e.key === 'Escape' && input.value) {
+      e.preventDefault()
+      input.value = ''
+      input.oninput()
+      input.focus()
+      return
+    }
     if (e.key === 'Enter' && e.target === input) {
       e.preventDefault()
       choices[0]?.click()
     }
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault()
-      const j = e.key === 'ArrowDown' ? i + 1 : i - 1
-      ;(choices[j] || input).focus()
+      const next = i < 0 && e.key === 'ArrowUp' ? choices.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1)
+      ;(choices[next] || input).focus()
     }
   }
   input.focus()
@@ -184,6 +224,7 @@ async function conflict(name) {
   for (const t of [left, out, right]) {
     const nums = () => {
       const first = Math.floor(t.scrollTop / 24) + 1
+      t.parentElement.style.setProperty('--line-offset', -(t.scrollTop % 24) + 'px')
       t.parentElement.dataset.lines = Array.from(
         { length: Math.min(50, Math.max(0, t.value.split('\n').length - first + 1)) },
         (_, i) => first + i,
@@ -201,6 +242,7 @@ async function conflict(name) {
   update()
   $('#original').onclick = () => {
     left.value = left.value === base ? ours : base
+    left.onscroll()
     $('.tri strong').textContent = left.value === base ? '공통 원본' : '현재 쪽 · Ours'
   }
   ;[left, right].forEach((input, i) => {
@@ -643,7 +685,11 @@ const extra = {
   exportPatch: async (v) => download(await api('patch', { cached: !!v }), 'fjord.patch'),
   filePatch: async (name) => download(await api('patch', { cached: staged, name }), 'file.patch'),
   importPatch: () => {
-    modal('패치 적용', '<input id="patchFile" type="file"><button id="applyPatch">검사 후 적용</button>')
+    modal(
+      '패치 적용',
+      '<p>적용할 패치 파일을 선택하세요. 적용 전에 저장소와 브랜치를 확인합니다.</p><input id="patchFile" aria-label="패치 파일" type="file"><button class="primary" disabled id="applyPatch">검사 후 적용</button>',
+    )
+    $('#patchFile').onchange = () => ($('#applyPatch').disabled = !$('#patchFile').files.length)
     $('#applyPatch').onclick = async () => {
       const f = $('#patchFile').files[0]
       if (!f) return
@@ -721,7 +767,10 @@ const extra = {
     ask('서명 키', [['value', '키 ID']], (d) => change('config', { name: 'user.signingkey', ...d })),
   template: async () => {
     const v = await api('template')
-    modal('커밋 템플릿', '<textarea id="tpl"></textarea><button id="setTpl">저장</button>')
+    modal(
+      '커밋 템플릿',
+      '<textarea id="tpl" aria-label="커밋 템플릿" placeholder="제목과 본문을 입력하세요"></textarea><button class="primary" id="setTpl">저장</button>',
+    )
     $('#tpl').value = v.trimEnd()
     $('#setTpl').onclick = () => {
       const value = $('#tpl').value
@@ -739,7 +788,7 @@ const extra = {
   keys: () =>
     simple(
       '키보드 단축키',
-      'Ctrl / ⌘ + P   작업 검색\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   파일 추가 / 해제',
+      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   파일 추가 / 해제',
     ),
   allSearch: async () => {
     if (!query.trim()) return toast('검색어를 입력하세요.')
@@ -931,9 +980,11 @@ function publish(kind, number) {
   const provider = localStorage.fjordProvider || 'github'
   const fields = kind === 'comment' ? [] : [['title', '제목']]
   if (kind === 'review') fields.push(['base', '대상 브랜치', 'main'])
-  fields.push(['body', '본문'])
+  fields.push(['body', '본문', '', 'textarea'])
   return ask(
-    provider + ' · ' + { comment: '댓글', review: 'PR / MR 생성', issue: '이슈 생성' }[kind],
+    (provider === 'github' ? 'GitHub' : 'GitLab') +
+      ' · ' +
+      { comment: '댓글', review: provider === 'github' ? 'PR 생성' : 'MR 생성', issue: '이슈 생성' }[kind],
     fields,
     async (data) => {
       if (!confirm(provider + '에 ' + (data.title || data.body) + ' 내용을 게시할까요?')) return
@@ -966,7 +1017,7 @@ Object.assign(extra, {
   nextChange: () => moveChange(1),
   findDiff: () =>
     ask('변경 내용 찾기', [['q', '검색어']], ({ q }) => {
-      const lines = $$('pre .line')
+      const lines = $$($('.split') ? '.split>div>span' : '#center pre .line')
       let found
       for (const el of lines) {
         const match = el.textContent.toLowerCase().includes(q.toLowerCase())
@@ -999,7 +1050,7 @@ Object.assign(extra, {
   },
 })
 function moveChange(direction) {
-  const hunks = $$('pre .hunk,pre .changeAnchor')
+  const hunks = $$($('.split') ? '.split .changeAnchor' : '#center pre .hunk,#center pre .changeAnchor')
   if (!hunks.length) return
   viewer.index = ((viewer.index ?? (direction === 1 ? -1 : 0)) + direction + hunks.length) % hunks.length
   hunks[viewer.index].scrollIntoView({ block: 'center' })
@@ -1089,7 +1140,10 @@ Object.assign(extra, {
       download(JSON.stringify({ name: v, paths: pref.groups[v] }, null, 2), 'fjord-workspace.json')
   },
   importGroup: () => {
-    modal('워크스페이스 가져오기', '<input type="file" id="groupFile" accept=".json">')
+    modal(
+      '워크스페이스 가져오기',
+      '<p>그룹 이름과 저장소 경로가 담긴 JSON 파일을 선택하세요.</p><input aria-label="워크스페이스 파일" type="file" id="groupFile" accept=".json">',
+    )
     $('#groupFile').onchange = async (e) => {
       const f = e.target.files[0]
       if (!f) return
@@ -1226,6 +1280,7 @@ async function exchangeView() {
     }, 30000)
   }
   dialog.addEventListener('close', () => clearInterval(interval), { once: true })
+  if (!entries.length) feed.textContent = '아직 공유된 항목이 없습니다.'
   for (const item of entries) {
     const b = document.createElement('button')
     b.className = 'choice'

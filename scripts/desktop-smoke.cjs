@@ -55,7 +55,11 @@ async function run() {
     await page.waitForFunction(() =>
       [...document.querySelectorAll('.xterm-rows>div')].some((el) => el.textContent.trim() === 'FJORD_OK'),
     )
-    console.log('PASS interactive terminal')
+    await page.locator('#termGrip').press('ArrowUp')
+    if ((await page.getAttribute('#termGrip', 'aria-valuenow')) !== '43')
+      throw Error('terminal resizing failed')
+    await page.locator('#termGrip').press('Home')
+    console.log('PASS interactive terminal and keyboard resize')
     await page.waitForFunction(() => JSON.parse(window.preferences.read()['fjord.prefs'] || '{}').restore)
     await app.close()
     app = await launch()

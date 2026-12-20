@@ -103,6 +103,123 @@ async function test() {
     assert.equal(await page.locator('#tabs .brand').count(), 0)
     await page.waitForSelector('nav [data-a=push] .syncCount')
     await shot('workspace')
+    // Exercise real renderers with isolated provider data. Never write to a remote service.
+    const fixtures = {
+      stacks: [1, 2, 3].map((n) => ({
+        number: n,
+        headRefName: 'feature/' + n,
+        baseRefName: n === 1 ? 'main' : 'feature/' + (n - 1),
+        title: 'Review stack ' + n,
+      })),
+      updates: {
+        version: '0.3.0-rc.4',
+        releases: [{ tagName: 'v0.3.0-rc.3', publishedAt: '2026-12-20', isPrerelease: true }],
+      },
+      feed: [{ kind: 'status', author: 'Polar', title: 'Review changes', date: '2026-12-20', body: 'demo' }],
+      plan: ['첫 번째 변경', '두 번째 변경', '세 번째 변경'].map((title, i) => ({
+        title,
+        id: String(i).repeat(40),
+        action: 'pick',
+      })),
+    }
+    const mockDialogs = (route) => {
+      const { op } = route.request().postDataJSON()
+      if (Object.hasOwn(fixtures, op)) return route.fulfill({ json: { result: fixtures[op] } })
+      return route.continue()
+    }
+    await page.route('**/api', mockDialogs)
+    await page.setViewportSize({ width: 960, height: 620 })
+    const checkModal = async (name) => {
+      const box = page.locator('dialog[open]')
+      await box.waitFor()
+      const problems = await box.evaluate((d) => {
+        const r = d.getBoundingClientRect()
+        return [
+          d.scrollWidth > d.clientWidth + 1,
+          r.left < 0 || r.right > innerWidth,
+          r.top < 0 || r.bottom > innerHeight,
+          Array.from(d.querySelectorAll('button:not([hidden])')).some(
+            (b) => b.getBoundingClientRect().right > r.right + 1,
+          ),
+        ]
+      })
+      assert.deepEqual(problems, [false, false, false, false], name + ' ' + problems)
+      if (process.env.SHOTS) await box.screenshot({ path: path.join(process.env.SHOTS, name + '.png') })
+    }
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((light) => document.body.classList.toggle('light', light), theme === 'light')
+      for (const name of [
+        'palette',
+        'keys',
+        'template',
+        'importPatch',
+        'importGroup',
+        'sparse',
+        'settings',
+        'accountCenter',
+        'prStacks',
+        'checkUpdate',
+        'hooks',
+        'edit',
+        'rewrite',
+        'writeReview',
+        'exchange',
+        'shareStatus',
+        'team',
+        'clone',
+        'branch',
+        'binary',
+        'editHook',
+        'longTitle',
+        'image',
+      ]) {
+        await page.evaluate(
+          (name) => {
+            if (name === 'edit') return editor('app.js')
+            if (name === 'rewrite') return rebasePlan(s.head)
+            if (name === 'longTitle') return simple('src/'.repeat(80) + 'example.js', 'A'.repeat(400))
+            if (name === 'image')
+              return modal(
+                'Image',
+                '<div class="images"><div><h3>HEAD</h3><img src="mark.png"></div><div><h3>작업 폴더</h3><img src="mark.png"></div></div>',
+                true,
+              )
+            if (name === 'binary') return binaryView('app.js', 'working')
+            if (name === 'exchange') {
+              pref.channels = { [s.root]: { remote: 'origin', channel: 'team' } }
+            }
+            void act(name)
+          },
+          name === 'editHook' ? 'hooks' : name,
+        )
+        if (name === 'editHook') await page.locator('dialog [data-a=editHook]').first().click()
+        if (name === 'editHook') await page.waitForSelector('#writeHook')
+        await checkModal('audit-' + theme + '-' + name)
+        if (name === 'rewrite') {
+          await page.locator('#steps select').first().selectOption('squash')
+          assert.ok(await page.isDisabled('#rewriteNow'))
+          await page.locator('#steps select').first().press('Alt+ArrowDown')
+          assert.ok(await page.isEnabled('#rewriteNow'))
+        }
+        if (name === 'palette') {
+          await page.fill('#findOption', 'nomatch123')
+          await page.waitForSelector('.emptyOptions')
+          await page.keyboard.press('Escape')
+          await page.keyboard.press('ArrowDown')
+          assert.equal(await page.evaluate(() => document.activeElement.dataset.a), 'new')
+        }
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('dialog', { state: 'hidden' })
+      }
+    }
+    await page.unroute('**/api', mockDialogs)
+    await page.evaluate(() => {
+      delete pref.channels[s.root]
+      document.body.classList.remove('light')
+    })
+    await page.setViewportSize({ width: 1480, height: 900 })
+    console.log('PASS 23 dialog flows in dark and light themes at 960x620')
+
     const mockHosting = async (route) => {
       const data = route.request().postDataJSON()
       if (data.op !== 'hosting') return route.continue()
@@ -376,6 +493,12 @@ async function test() {
     await click('split')
     await page.waitForSelector('.split')
     await shot('diff')
+    await click('findDiff')
+    await page.fill('[name=q]', 'history')
+    await page.click('dialog .primary')
+    await page.waitForSelector('.split .hit')
+    await click('nextChange')
+    await click('prevChange')
     await click('split')
     await click('annotateDiff')
     await page.waitForSelector('.wordChange')
@@ -426,6 +549,13 @@ async function test() {
     await page.locator('[data-a=working][data-v="app.js"]').click()
     await page.waitForSelector('.tri textarea')
     await shot('conflict')
+    await page.setViewportSize({ width: 960, height: 620 })
+    await checkModal('conflict-small')
+    assert.ok(
+      await page.locator('#resolve').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    )
+    await page.evaluate(() => document.body.classList.add('light'))
+    await checkModal('conflict-light')
     await page.click('[data-block=theirs]')
     await page.click('#resolve')
     await page.locator('[data-a=cached][data-v="app.js"]').waitFor()

@@ -7,7 +7,17 @@ function alignChanges(left, right) {
   const a = left.map(tokens),
     b = right.map(tokens)
   if (n * m > 16000) {
-    // A bounded lookahead keeps large replacements aligned after local insertions.
+    // Use unambiguous full lines to resynchronize after long inserted or removed blocks.
+    function unique(lines) {
+      const found = new Map()
+      lines.forEach((line, index) => {
+        const key = line.slice(1)
+        if (key.trim()) found.set(key, found.has(key) ? -1 : index)
+      })
+      return found
+    }
+    const from = unique(left),
+      to = unique(right)
     const result = []
     const score = (i, j) => {
       if (i >= n || j >= m) return 0
@@ -18,6 +28,20 @@ function alignChanges(left, right) {
     let i = 0,
       j = 0
     while (i < n && j < m) {
+      const x = left[i].slice(1),
+        y = right[j].slice(1)
+      if (x !== y) {
+        const l = to.get(y) === j ? from.get(y) : -1
+        const r = from.get(x) === i ? to.get(x) : -1
+        if (l > i + 12 && !(r > j)) {
+          while (i < l) result.push([i++, null])
+          continue
+        }
+        if (r > j + 12 && !(l > i)) {
+          while (j < r) result.push([null, j++])
+          continue
+        }
+      }
       let step = 0,
         best = score(i, j)
       for (let k = 1; k <= 12 && best < 0.98; k++) {

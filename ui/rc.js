@@ -125,11 +125,18 @@ Object.assign(extra, {
     persist()
     toast('새 터미널 · ' + v)
   },
-  sparse: () => {
+  sparse: async () => {
+    const current = s
+    const paths = await api('sparsePaths')
+    if (current !== s) return
     modal(
       'Sparse Checkout',
-      '<p>유지할 폴더를 한 줄에 하나씩 입력하세요.</p><textarea id="dirs"></textarea><button class="primary" id="applyDirs">적용</button>',
+      '<p>유지할 폴더를 한 줄에 하나씩 입력하세요.</p><textarea id="dirs" aria-label="유지할 폴더" placeholder="src"></textarea><button class="primary" id="applyDirs">적용</button>',
     )
+    $('#dirs').value = paths.join('\n')
+    $('#dirs').oninput = () => ($('#applyDirs').disabled = !$('#dirs').value.trim())
+    $('#dirs').oninput()
+    $('#dirs').focus()
     $('#applyDirs').onclick = () => {
       const value = $('#dirs').value.trim()
       if (!value) return
@@ -141,8 +148,8 @@ Object.assign(extra, {
   },
   version: () =>
     simple(
-      'Fjord · 개발판',
-      '버전 0.3.1-dev.4\nGitHub Releases · Polar-Little-Lab/Fjord\n개발판은 테스트용 복제본에서 먼저 사용하세요.',
+      'Fjord · RC4',
+      '버전 0.3.0-rc.4\nGitHub Releases · Polar-Little-Lab/Fjord\n실기기 검증은 테스트용 복제본에서 먼저 사용하세요.',
     ),
 })
 applyWidths()

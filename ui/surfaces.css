@@ -1,0 +1,382 @@
+/* Dialog content, shared across compact and wide layouts */
+dialog[open]:not(:has(.settingsGrid)) {
+  padding: var(--dialog-pad);
+  max-height: calc(100dvh - 48px);
+  max-width: calc(100vw - 40px);
+  background: var(--bar-bg);
+}
+dialog > .flex:first-child {
+  margin: 0 0 var(--field-space);
+}
+dialog > .flex:first-child h3,
+dialog form h3 {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+dialog > .flex:first-child h3 {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+dialog > p {
+  margin: 0 0 var(--gap-lg);
+  overflow-wrap: anywhere;
+}
+dialog > p:last-child {
+  margin-bottom: 0;
+}
+dialog > pre,
+dialog > #feed:not(:empty),
+.stackList,
+#steps {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  max-height: calc(100dvh - 246px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog > pre {
+  padding: 16px 18px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+dialog > pre + button:not(.choice),
+dialog > progress + button:not(.choice) {
+  margin-top: 16px;
+}
+dialog > input,
+dialog > textarea,
+dialog > .codeEdit {
+  display: block;
+  width: 100%;
+  margin: 0 0 16px;
+}
+dialog > input[type='file'] {
+  padding: 12px;
+  white-space: normal;
+  overflow: hidden;
+}
+dialog input::file-selector-button {
+  padding: 7px 12px;
+  margin-right: 12px;
+  border-radius: 5px;
+  background: var(--sel);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+dialog > button:not(.choice) {
+  padding: 8px 14px;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  margin: 0;
+  border-radius: 6px;
+}
+dialog > button.primary {
+  display: flex;
+  margin-left: auto;
+  border: none;
+  min-width: 96px;
+}
+dialog > button + .codeEdit,
+dialog > .modalTools + p,
+dialog > #feed:not(:empty) {
+  margin-top: 16px;
+}
+dialog form > label textarea,
+dialog > #tpl,
+dialog > #dirs {
+  min-height: clamp(100px, 20vh, 180px);
+  resize: vertical;
+}
+dialog textarea.codeEdit {
+  min-height: min(44vh, calc(100vh - 330px));
+  line-height: 1.65;
+  padding: 14px 16px;
+}
+dialog > input:last-child {
+  margin-bottom: 0;
+}
+dialog .choice {
+  justify-content: flex-start;
+  border-radius: 5px;
+  min-height: 40px;
+  line-height: 1.5;
+}
+dialog .choice:hover,
+dialog .choice:focus-visible {
+  background: var(--sel);
+  color: var(--fg);
+}
+#choices .emptyOptions {
+  margin: 0;
+  padding: 20px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+#choices .loadOptions {
+  justify-content: center;
+  color: var(--hot);
+  min-height: 40px;
+}
+dialog #choices {
+  max-height: calc(100dvh - 228px);
+  overscroll-behavior: contain;
+}
+dialog > #feed:not(:empty) {
+  padding: 12px;
+}
+.stackList > .flex,
+#steps > .flex {
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 56px;
+}
+.stackList > .flex + .flex,
+#steps > .flex + .flex {
+  border-top: 1px solid var(--line);
+}
+.stackList small {
+  max-width: 36%;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.stackList button:last-child {
+  flex: none;
+  color: var(--hot);
+}
+.stackList button:first-child {
+  flex: 1;
+}
+.stackList button:first-child .ell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stackList:empty {
+  display: none;
+}
+dialog:has(#steps) {
+  width: min(880px, 92vw);
+}
+#steps {
+  max-height: calc(100dvh - 354px);
+}
+#steps > .flex {
+  cursor: grab;
+  flex-wrap: wrap;
+}
+#steps select {
+  flex: 0 0 122px;
+}
+#steps .ell {
+  flex: 1;
+  min-width: 75px;
+}
+#steps input {
+  flex: 1 1 100%;
+  width: 100%;
+}
+#steps .sha {
+  color: var(--muted);
+}
+#planWarning {
+  color: var(--hot);
+  margin: 14px 0 0;
+}
+dialog > .flex.formActions {
+  margin-top: 20px;
+  padding-top: 16px;
+}
+#resolve,
+#rewriteNow {
+  min-width: 120px;
+}
+dialog .images {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.images > div {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.images h3 {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+dialog:has(.tri) {
+  --code-height: clamp(96px, calc((100dvh - 340px) / 2), 32vh);
+  --dialog-pad: 20px;
+}
+dialog .tri {
+  gap: 14px;
+}
+.tri > div {
+  border-radius: 8px;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 48px var(--code-height);
+}
+.tri strong {
+  padding: 0 14px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tri .flex {
+  padding-right: 10px;
+}
+.tri .flex .blockActions {
+  padding: 0;
+}
+.tri .flex button {
+  padding: 6px 10px;
+  font-size: 12px;
+  min-height: 30px;
+  background: var(--bar-bg);
+  border: 1px solid var(--line);
+}
+.tri .flex button:hover {
+  background: var(--sel);
+  color: var(--fg);
+}
+dialog .tri textarea {
+  height: var(--code-height);
+  line-height: 24px;
+  font:
+    13px/24px ui-monospace,
+    monospace;
+  padding: 10px 12px 10px 74px;
+  background: linear-gradient(90deg, var(--rail) 60px, var(--field) 60px);
+  white-space: pre;
+  overflow: auto;
+}
+.tri > div::before {
+  top: 49px;
+  left: 0;
+  width: 50px;
+  text-align: right;
+  height: calc(var(--code-height) - 2px);
+  padding-top: calc(10px + var(--line-offset, 0px));
+  line-height: 24px;
+  box-sizing: border-box;
+  background: var(--rail);
+  clip-path: inset(0);
+  transform: translateY(min(0px, calc(10px + var(--line-offset, 0px))));
+}
+.tri > div:nth-child(2):before {
+  pointer-events: none;
+}
+body.light .tri > div:first-child strong {
+  color: #3459ae;
+}
+body.light .tri > div:last-child strong {
+  color: #16725a;
+}
+body.light .primary:not(:disabled) {
+  color: white;
+  background: var(--accent);
+}
+dialog:has(.tri) > .tri + .flex {
+  margin: 16px 0 0;
+}
+#terminalPanel {
+  height: var(--terminal-height, 38vh);
+  bottom: 28px;
+  padding: 0 12px 10px;
+  color: #e0e2e9;
+}
+#termTabs {
+  gap: 6px;
+  height: 42px;
+  border-bottom: 1px solid #363841;
+  margin-bottom: 8px;
+}
+#termTabs button {
+  min-height: 30px;
+  flex: none;
+}
+#termTabs [data-a='termTab'] {
+  max-width: 210px;
+}
+#termTabs .active {
+  color: #e0e2e9;
+  background: #364963;
+}
+#consoles,
+#consoles > div {
+  height: calc(100% - 50px);
+}
+#consoles > div {
+  height: 100%;
+}
+#termGrip {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 100%;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+#termGrip:hover,
+#termGrip:focus-visible {
+  background: var(--accent);
+}
+.split > div {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.split span {
+  line-height: 22px;
+  padding: 2px 14px;
+}
+#menu {
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#menu button {
+  padding: 8px 12px;
+  gap: 10px;
+}
+#menu .ell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+@media (max-height: 720px) {
+  dialog[open]:not(:has(.settingsGrid)) {
+    max-height: calc(100dvh - 32px);
+  }
+  dialog:has(.tri) {
+    --dialog-pad: 16px;
+    --code-height: calc((100dvh - 300px) / 2);
+  }
+  #terminalPanel {
+    bottom: 24px;
+  }
+}
+.split .hit {
+  outline: 2px solid var(--hot);
+  outline-offset: -2px;
+}
+.split .changeAnchor {
+  color: var(--muted);
+  background: var(--rail);
+}
+body.light .mod {
+  color: #915018;
+}
+#feed .choice {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#settingsBody button:focus-visible,
+#choices button:focus-visible {
+  outline-offset: -2px;
+}

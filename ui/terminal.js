@@ -5,7 +5,40 @@ const termPanel = document.createElement('div')
 termPanel.id = 'terminalPanel'
 termPanel.hidden = true
 document.body.append(termPanel)
-termPanel.innerHTML = '<div class="flex" id="termTabs"></div><div id="consoles"></div>'
+termPanel.innerHTML =
+  '<div id="termGrip" role="separator" aria-label="터미널 높이" aria-orientation="horizontal" aria-valuemin="22" aria-valuemax="78" tabindex="0"></div><div class="flex" id="termTabs"></div><div id="consoles"></div>'
+const grip = $('#termGrip')
+function sizeTerminal(percent, save = false) {
+  const height = Math.max(22, Math.min(78, percent))
+  termPanel.style.setProperty('--terminal-height', height + 'vh')
+  grip.setAttribute('aria-valuenow', String(Math.round(height)))
+  if (save) {
+    pref.termHeight = height
+    persist()
+  }
+  if (!termPanel.hidden) termTabs.get(activeTerm)?.fit.fit()
+}
+sizeTerminal(pref.termHeight || 38)
+grip.ondblclick = () => sizeTerminal(38, true)
+grip.onkeydown = (e) => {
+  if (!['ArrowUp', 'ArrowDown', 'Home'].includes(e.key)) return
+  e.preventDefault()
+  sizeTerminal(
+    e.key === 'Home' ? 38 : Number(grip.getAttribute('aria-valuenow')) + (e.key === 'ArrowUp' ? 5 : -5),
+    true,
+  )
+}
+grip.onpointerdown = (e) => {
+  if (e.button !== 0) return
+  grip.setPointerCapture(e.pointerId)
+  const base = termPanel.offsetHeight,
+    start = e.clientY
+  grip.onpointermove = (ev) => sizeTerminal(((base + start - ev.clientY) * 100) / innerHeight)
+  grip.onlostpointercapture = () => {
+    grip.onpointermove = null
+    sizeTerminal(Number(grip.getAttribute('aria-valuenow')), true)
+  }
+}
 function drawTermTabs() {
   $('#termTabs').innerHTML =
     [...termTabs]
@@ -19,6 +52,7 @@ function drawTermTabs() {
     grow +
     btn('termHide', 'PanelBottom')
   for (const [id, item] of termTabs) item.el.hidden = id !== activeTerm
+  $('#termTabs .active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const current = termTabs.get(activeTerm)
   current?.fit.fit()
   current?.term.focus()

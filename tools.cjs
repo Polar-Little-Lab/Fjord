@@ -296,6 +296,19 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
       const hooks = await fs.readdir(folder).catch(() => [])
       return hooks.filter((name) => !name.endsWith('.sample')).join('\n') || '활성 훅 없음'
     }
+    case 'sparsePaths': {
+      const enabled = async (key) =>
+        (await git(root, ['config', '--bool', '--get', key], '', [0, 1])).trim() === 'true'
+      if (!(await enabled('core.sparseCheckout'))) return []
+      check(await enabled('core.sparseCheckoutCone'), '패턴 기반 Sparse Checkout은 Git에서 편집하세요.')
+      const current = await g('-c', 'core.quotePath=false', 'sparse-checkout', 'list')
+      const paths = current.split('\n').filter(Boolean)
+      check(
+        paths.every((line) => !line.startsWith('"')),
+        '특수 문자가 포함된 경로는 Git에서 편집하세요.',
+      )
+      return paths
+    }
     case 'sparse': {
       if (mode === 'disable') return g('sparse-checkout', 'disable')
       return g('sparse-checkout', 'set', '--cone', '--', ...v.split('\n').filter(Boolean).map(file))

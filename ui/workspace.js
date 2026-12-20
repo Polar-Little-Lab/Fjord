@@ -375,7 +375,7 @@ Object.assign(extra, {
     const data = stacked(await api('stacks'))
     modal(
       'GitHub · 열린 PR 스택',
-      '<div style="overflow:auto;max-height:65vh">' +
+      '<div class="stackList">' +
         data
           .map(
             ({ item: r, depth }) =>
@@ -397,7 +397,7 @@ Object.assign(extra, {
           )
           .join('') +
         '</div>' +
-        (data.length ? '' : '열린 PR이 없습니다.'),
+        (data.length ? '' : '<p>열린 PR이 없습니다.</p>'),
       true,
     )
   },

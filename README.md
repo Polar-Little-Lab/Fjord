@@ -1,12 +1,19 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC3](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.3)이며 main은 **0.3.1-dev.4**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC4](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.4)이며 main은 **0.3.0-rc.4**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
 
-## main 개발판
+## RC4 변경 사항
+
+- [대화형 리베이스](docs/rebase.png)에서 Alt/Option + ↑ 또는 ↓로 순서를 바꿉니다. 첫 커밋과 메시지 오류는 실행 전에 표시합니다.
+- [충돌 해결](docs/conflict-light.png)에서 줄 번호 영역을 분리했습니다. 좌우 비교에서 변경 구간 이동과 검색이 가능합니다.
+- [작업 검색](docs/commands.png)에서 방향키로 이동하고 Esc로 검색어를 지웁니다. 300건을 넘는 선택 목록에는 더 보기가 표시됩니다.
+- 터미널 상단 경계를 끌거나 포커스 후 방향키를 누르면 높이를 조절합니다. 더블클릭 또는 Home으로 초기화합니다.
+- Sparse Checkout 편집기는 현재 cone 모드의 경로를 표시합니다. 패턴 기반 목록은 Git에서 편집하세요.
+- [화면 검토 및 자동화 범위](ROADMAP.md#rc4-화면-검토)
 
 - 탭 바는 첫 탭부터 표시합니다. [Launchpad](docs/launch.png)에서 PR과 이슈를 검색할 수 있고, [연동 오류](docs/launch-offline.png)가 겹치면 계정 설정과 다시 시도를 한 곳에 표시합니다.
 
@@ -85,4 +92,4 @@ Linux에서 node-pty를 빌드하려면 Python 3, make, C++ 컴파일러가 필�
 - `npm run test:desktop` — 설치한 Electron에서 저장소 열기·터미널·재시작 복원을 검사합니다. FJORD_BINARY로 패키징된 실행 파일을 지정할 수 있습니다.
 - [CI 실행 내역](https://github.com/Polar-Little-Lab/Fjord/actions) · [남은 구현과 검증](ROADMAP.md) · [아이콘 라이선스](LICENSE-lucide)
 
-실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC3 배포 절차와 검증 항목](RC3.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.
+실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC4 배포 절차와 검증 항목](RC4.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.

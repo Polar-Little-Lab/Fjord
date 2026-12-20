@@ -425,3 +425,34 @@ test('CLI profiles separate config directories and ignore inherited token overri
   assert.deepEqual(profile(undefined, base), base)
   assert.throws(() => profile('../invalid', base))
 })
+test('sparse checkout editor loads active cone paths and preserves Unicode', async (t) => {
+  const { cmd, root, g } = await setup(t)
+  assert.deepEqual(await cmd('sparsePaths'), [])
+  for (const dir of ['문서', 'src', 'tools']) {
+    await fs.mkdir(path.join(root, dir))
+    await fs.writeFile(path.join(root, dir, 'file'), 'hello')
+  }
+  await g('add', '.')
+  await g('commit', '-m', 'add folders')
+  await cmd('sparse', { value: '문서\nsrc' })
+  assert.deepEqual((await cmd('sparsePaths')).sort(), ['src', '문서'])
+  await cmd('sparse', { mode: 'disable' })
+  assert.deepEqual(await cmd('sparsePaths'), [])
+})
+test('wide diff realigns after long inserts and deletions', () => {
+  const align = require('../ui/align.js')
+  const a = Array.from({ length: 250 }, (_, i) => 'row ' + i)
+  const b = a.slice()
+  b.splice(30, 0, ...Array.from({ length: 90 }, (_, i) => 'inserted ' + i))
+  for (const [left, right] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const pairs = align(
+      left.map((s) => '-' + s),
+      right.map((s) => '+' + s),
+    )
+    assert.equal(pairs.length, 340)
+    assert.equal(pairs.filter(([i, j]) => i !== null && j !== null && left[i] === right[j]).length, 250)
+  }
+})
