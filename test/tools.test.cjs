@@ -6,7 +6,7 @@ const fs = require('node:fs/promises'),
 const { git, run, state } = require('../engine.cjs')
 async function setup(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-check-'))
-  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 4 }))
   const g = (...a) => git(root, a),
     cmd = (op, data) => run(root, { op, ...data })
   await g('init', '-b', 'main')
@@ -127,7 +127,7 @@ test('hosting adapters validate service origin and keep tokens out of URLs', asy
 test('shared feed on a bare remote preserves local HEAD and index', async (t) => {
   const { root, cmd, g } = await setup(t)
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-remote-'))
-  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 4 }))
   await git(dir, ['init', '--bare'])
   await g('remote', 'add', 'team', dir)
   const c = { remote: 'team', channel: 'qa' }

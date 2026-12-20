@@ -3,11 +3,11 @@
 const histories = new Map()
 const limit = 20
 async function markers(g) {
-  const [head, branch, log] = await Promise.all([
-    g('rev-parse', '--verify', 'HEAD'),
-    g('symbolic-ref', 'HEAD'),
-    g('reflog', '-1', '--format=%H %gs'),
-  ])
+  // An unborn HEAD is expected. Don't leave sibling Git processes holding
+  // the worktree open on Windows when a preliminary check fails.
+  const head = await g('rev-parse', '--verify', 'HEAD')
+  const branch = await g('symbolic-ref', 'HEAD')
+  const log = await g('reflog', '-1', '--format=%H %gs')
   const tree = await g('write-tree')
   return { head: head.trim(), branch: branch.trim(), tree: tree.trim(), log: log.trim() }
 }

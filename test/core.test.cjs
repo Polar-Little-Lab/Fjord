@@ -8,7 +8,7 @@ const fs = require('node:fs/promises'),
   os = require('node:os')
 async function example(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-'))
-  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  t.after(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 4 }))
   const root = path.join(dir, '예제 repo')
   await git(dir, ['init', '-b', 'main', root])
   const g = (...args) => git(root, args),
