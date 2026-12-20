@@ -129,7 +129,7 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
   }
   // Number nodes by walking ordered parents from the tip. This compares the
   // entire topology (including shared parents) independent of rewritten IDs.
-  async function topology(base, tip, verifyTrees) {
+  async function topology(base, tip, manual) {
     const graph = new Map()
     for (const line of (await g('log', '--format=%H %T %P', base + '..' + tip)).trim().split('\n')) {
       const [id, tree, ...parents] = line.trim().split(' ')
@@ -148,17 +148,12 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
         '스택 밖에서 분기한 이력이나 부모가 셋 이상인 병합은 지원하지 않습니다.',
       )
       const { parents, tree } = node
-      if (verifyTrees && parents.length === 2) {
+      if (manual && parents.length === 2) {
         let result
         try {
           result = (await g('merge-tree', '--write-tree', ...parents)).trim()
         } catch {}
-        check(
-          result === tree,
-          '병합 ' +
-            id.slice(0, 8) +
-            '을 자동으로 재현할 수 없습니다. 수동 해결 내용이 사라지지 않도록 중단했습니다.',
-        )
+        if (result !== tree) manual.push(id)
       }
       edges.push(
         parents.map((p) => {
@@ -168,6 +163,57 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
       )
     }
     return JSON.stringify(edges)
+  }
+  // Replay the recorded changes rather than re-running a hand-resolved merge.
+  // Every parent must independently yield the same tree as replaying from the fork.
+  async function replay(row, target) {
+    const mapped = new Map([[row.fork, target]])
+    const commits = (await g('rev-list', '--reverse', '--topo-order', '--parents', row.fork + '..' + row.old))
+      .trim()
+      .split('\n')
+    for (const line of commits) {
+      const [id, ...parents] = line.split(' ')
+      const next = parents.map((p) => mapped.get(p))
+      check(next.every(Boolean), '스택 밖에서 분기한 이력입니다.')
+      const transplant = async (base, onto) => {
+        try {
+          return hash((await g('merge-tree', '--write-tree', '--merge-base=' + base, onto, id)).trim())
+        } catch {
+          throw Error(id.slice(0, 8) + ' 변경을 재적용할 수 없습니다. Git 버전과 새로운 충돌을 확인하세요.')
+        }
+      }
+      const tree = await transplant(row.fork, target)
+      for (const [i, p] of parents.entries()) {
+        if (p !== row.fork)
+          check((await transplant(p, next[i])) === tree, id.slice(0, 8) + ' 부모별 재적용 결과가 다릅니다.')
+      }
+      const raw = await g('cat-file', 'commit', id)
+      const split = raw.indexOf('\n\n')
+      const header = raw.slice(0, split)
+      const author = header.match(/^author (.*) <([^>]+)> (\d+ [+-]\d{4})$/m)
+      check(
+        author && split > 0 && !raw.includes('\uFFFD') && !/^encoding /m.test(header),
+        '커밋 작성자 또는 문자 인코딩을 보존할 수 없습니다.',
+      )
+      const message = raw.slice(split + 2)
+      const oid = hash(
+        (
+          await git(root, ['commit-tree', tree, ...next.flatMap((p) => ['-p', p])], message, [0], {
+            GIT_AUTHOR_NAME: author[1],
+            GIT_AUTHOR_EMAIL: author[2],
+            GIT_AUTHOR_DATE: author[3],
+          })
+        ).trim(),
+      )
+      const recorded = await g('cat-file', 'commit', oid)
+      check(
+        recorded.slice(recorded.indexOf('\n\n') + 2) === message &&
+          recorded.split('\n\n')[0].split('\n').includes(author[0]),
+        '커밋 메시지 또는 작성자가 바뀌어 중단했습니다.',
+      )
+      mapped.set(id, oid)
+    }
+    return mapped.get(row.old)
   }
   const shapes = new Map()
   const rows = []
@@ -180,16 +226,22 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
     const fork = hash(forks[0])
     const range = fork + '..' + old
     const merges = Number((await g('rev-list', '--merges', '--count', range)).trim())
-    if (merges) shapes.set(name, await topology(fork, old, true))
+    const manual = []
+    if (merges) shapes.set(name, await topology(fork, old, manual))
     const count = Number((await g('rev-list', '--count', range)).trim())
     check(count > 0, name + '에 독립된 커밋이 없습니다.')
-    rows.push({ name, old, parent, fork, count, merges })
+    rows.push({ name, old, parent, fork, count, merges, manual })
   }
   const plan = { base: d.chain[0], tip: heads[0], rows }
   if (d.op === 'stackPlan') return plan
   check(
     d.op === 'restack' && JSON.stringify(d.heads) === JSON.stringify(heads),
     '브랜치가 바뀌었습니다. 계획을 다시 확인하세요.',
+  )
+  const edits = rows.flatMap((r) => r.manual)
+  check(
+    !edits.length || JSON.stringify(d.preserve) === JSON.stringify(edits),
+    '자동으로 재현할 수 없는 병합입니다. 수동 해결 보존을 확인하세요.',
   )
   await available(rows)
   check(
@@ -206,34 +258,37 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
     for (const r of rows) {
       if (target === r.fork) r.next = r.old
       else {
-        try {
-          await git(
-            tree,
-            [
-              '-c',
-              'rebase.updateRefs=false',
-              '-c',
-              'rebase.autoStash=false',
-              '-c',
-              'rerere.enabled=false',
-              'rebase',
-              r.merges ? '--rebase-merges=no-rebase-cousins' : '--no-rebase-merges',
-              '--no-fork-point',
-              '--reapply-cherry-picks',
-              '--empty=keep',
-              '--onto',
-              target,
-              r.fork,
-              r.old,
-            ],
-            '',
-            [0],
-            { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' },
-          )
-        } catch (e) {
-          throw Error(r.name + ' 재배치 실패 · 기존 브랜치를 유지했습니다.\n' + e.message)
+        if (r.manual.length) r.next = await replay(r, target)
+        else {
+          try {
+            await git(
+              tree,
+              [
+                '-c',
+                'rebase.updateRefs=false',
+                '-c',
+                'rebase.autoStash=false',
+                '-c',
+                'rerere.enabled=false',
+                'rebase',
+                r.merges ? '--rebase-merges=no-rebase-cousins' : '--no-rebase-merges',
+                '--no-fork-point',
+                '--reapply-cherry-picks',
+                '--empty=keep',
+                '--onto',
+                target,
+                r.fork,
+                r.old,
+              ],
+              '',
+              [0],
+              { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' },
+            )
+          } catch (e) {
+            throw Error(r.name + ' 재배치 실패 · 기존 브랜치를 유지했습니다.\n' + e.message)
+          }
+          r.next = hash((await git(tree, ['rev-parse', 'HEAD'])).trim())
         }
-        r.next = hash((await git(tree, ['rev-parse', 'HEAD'])).trim())
         check(
           Number((await g('rev-list', '--count', target + '..' + r.next)).trim()) === r.count,
           '커밋 수가 달라져 중단했습니다.',

@@ -344,7 +344,15 @@ async function run(root, d, job) {
         ? g('show', '--first-parent', '--no-ext-diff', '--no-textconv', '--format=', hash(id), '--', file(n))
         : (await diff()).source
     case 'compare':
-      return g('diff', '--no-ext-diff', '--no-textconv', hash(id), ...(v ? [hash(v)] : []), '--')
+      return g(
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        hash(id),
+        ...(v ? [hash(v)] : []),
+        '--',
+        ...(n ? [file(n)] : []),
+      )
     case 'blame':
       return g('blame', '--date=short', ...(id ? [hash(id)] : []), '--', file(n))
     case 'history':
@@ -421,9 +429,16 @@ async function run(root, d, job) {
       )
     }
     case 'stage':
-      return require('./undo.cjs').indexChange(root, g, () => g('add', '-A', '--', d.all ? '.' : file(n)))
-    case 'unstage':
-      return require('./undo.cjs').indexChange(root, g, () => g('reset', '-q', '--', d.all ? '.' : file(n)))
+    case 'unstage': {
+      const target = d.all ? '.' : file(n)
+      check(
+        !(await g('ls-files', '-u', '-z', '--', target)),
+        '미해결 파일이 있습니다. 충돌 편집기에서 결과를 확인하세요.',
+      )
+      return require('./undo.cjs').indexChange(root, g, () =>
+        op === 'stage' ? g('add', '-A', '--', target) : g('reset', '-q', '--', target),
+      )
+    }
     case 'hunk': {
       check(!d.untracked || !d.cached)
       const { source, charset, apply } = await diff()
@@ -522,10 +537,11 @@ async function run(root, d, job) {
     case 'reset':
       check(['soft', 'mixed', 'hard'].includes(mode))
       return g('reset', '--' + mode, hash(id))
-    case 'resolve':
+    case 'resolve': {
       check(['ours', 'theirs'].includes(mode))
-      await g('checkout', '--' + mode, '--', file(n))
-      return g('add', '--', n)
+      const info = await run(root, { op: 'conflictInfo', name: n })
+      return run(root, { op: 'selectSide', name: n, ...info, side: mode === 'ours' ? '2' : '3' })
+    }
     case 'progress':
       check(['merge', 'rebase', 'cherry-pick', 'revert'].includes(n) && ['continue', 'abort'].includes(mode))
       if (n === 'rebase' && mode === 'continue') {

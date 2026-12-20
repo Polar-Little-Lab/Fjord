@@ -78,15 +78,20 @@ function organizeFiles() {
       }
     }
   }
-  input.oninput = draw
+  input.oninput = () => {
+    draw()
+    paintFiles()
+  }
   input.onkeydown = (e) => {
     if (e.key === 'Escape') {
       e.stopPropagation()
       input.value = ''
       draw()
+      paintFiles()
     }
   }
   draw()
+  paintFiles()
 }
 function sidePicker(name, info) {
   const actions = ['2', '3'].map((side, i) => {
@@ -278,23 +283,10 @@ Object.assign(extra, {
       change('hookWrite', { name, dir, value, previous }).catch((e) => toast(e.message))
     }
   },
-  predictMany: async () => {
-    const names = s.refs
-      .filter((r) => r.type === 'heads' && r.name !== s.branch)
-      .map((r) => r.name)
-      .slice(0, 25)
-    const results = await api('predictMany', { names })
-    simple(
-      '현재 브랜치와 병합 검사 · 최대 25개',
-      results
-        .map(
-          (r) =>
-            r.name +
-            '   ' +
-            (r.error ? '확인 불가' : r.files.length ? '충돌 · ' + r.files.join(', ') : '충돌 없음'),
-        )
-        .join('\n') || '다른 로컬 브랜치가 없습니다.',
-    )
+  predictMany: () => mergeForecast(),
+  forecastFile: (value) => {
+    const [id, other, name] = JSON.parse(value)
+    return show('compare', { id, value: other, name }, '충돌 예상 · ' + name)
   },
 })
 const bindingNames = {

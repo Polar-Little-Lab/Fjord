@@ -18,10 +18,14 @@ function extendMenu(items, a, v) {
       items.push(
         ['manualStack', '로컬 스택 재배치…', r.name],
         ['track', '추적 브랜치 설정', r.name],
-        ['predict', '병합 충돌 사전 확인', r.name],
+        ['predict', '병합 충돌 사전 확인', 'refs/' + v],
       )
     if (r.type === 'remotes')
-      items.push(['remoteSwitch', '추적 브랜치로 전환', r.name], ['remoteDrop', '원격 브랜치 삭제', r.name])
+      items.push(
+        ['remoteSwitch', '추적 브랜치로 전환', r.name],
+        ['predict', '병합 충돌 사전 확인', 'refs/' + v],
+        ['remoteDrop', '원격 브랜치 삭제', r.name],
+      )
     if (r.type === 'tags') items.push(['tagDrop', '원격 태그 삭제', r.name])
   }
   if (a === 'remoteItem') items.push(...refGroupMenu('remotes', v))
@@ -189,91 +193,6 @@ async function editor(name, create = false, charset = 'auto') {
     const value = $('.codeEdit').value.replace(/\n/g, previous.includes('\r\n') ? '\r\n' : '\n')
     dialog.close()
     change(create ? 'create' : 'save', { name, value, previous, charset }).catch((e) => toast(e.message))
-  }
-}
-async function conflict(name) {
-  const info = await api('conflictInfo', { name })
-  if (info.binary) return sidePicker(name, info)
-  let versions
-  try {
-    versions = await api('conflict', { name })
-  } catch {
-    return sidePicker(name, info)
-  }
-  const { ours, theirs, work, base } = versions
-  modal(
-    '충돌 해결 · ' + name,
-    '<div class="tri">' +
-      ['현재 쪽 · Ours', '병합 결과', '상대 쪽 · Theirs']
-        .map(
-          (t, i) =>
-            '<div><strong>' +
-            t +
-            '</strong><textarea spellcheck="false" ' +
-            (i === 1 ? '' : 'readonly') +
-            '></textarea><div class="flex">' +
-            (i === 1
-              ? '<button id="original">원본 보기</button>'
-              : '<button class="take">전체 사용</button><button class="insert">선택 삽입</button>') +
-            '</div></div>',
-        )
-        .join('') +
-      '</div><div class="flex"><small id="remaining"></small>' +
-      grow +
-      '<button class="primary" id="resolve">저장 후 스테이징</button></div>',
-    true,
-  )
-  const [left, out, right] = $$('.tri textarea')
-  left.value = ours
-  right.value = theirs
-  out.value = work
-  for (const t of [left, out, right]) {
-    const nums = () => {
-      const first = Math.floor(t.scrollTop / 24) + 1
-      t.parentElement.style.setProperty('--line-offset', -(t.scrollTop % 24) + 'px')
-      t.parentElement.dataset.lines = Array.from(
-        { length: Math.min(50, Math.max(0, t.value.split('\n').length - first + 1)) },
-        (_, i) => first + i,
-      ).join('\n')
-    }
-    t.onscroll = nums
-    t.addEventListener('input', nums)
-    nums()
-  }
-  const update = () => {
-    $('#remaining').textContent = '남은 충돌 표시 ' + (out.value.match(/^<{7,}/gm) || []).length + '개'
-  }
-  bindBlocks(out)
-  out.oninput = update
-  update()
-  $('#original').onclick = () => {
-    left.value = left.value === base ? ours : base
-    left.onscroll()
-    $('.tri strong').textContent = left.value === base ? '공통 원본' : '현재 쪽 · Ours'
-  }
-  ;[left, right].forEach((input, i) => {
-    $$('.take')[i].onclick = () => {
-      out.value = input.value
-      update()
-    }
-    $$('.insert')[i].onclick = () => {
-      out.setRangeText(
-        input.value.slice(input.selectionStart, input.selectionEnd),
-        out.selectionStart,
-        out.selectionEnd,
-        'end',
-      )
-      update()
-    }
-  })
-  $('#resolve').onclick = () => {
-    if (/^(<{7,}|={7,}$|>{7,})/m.test(out.value)) {
-      alert('충돌 표시를 먼저 제거하세요.')
-      return
-    }
-    const value = out.value.replace(/\n/g, work.includes('\r\n') ? '\r\n' : '\n')
-    dialog.close()
-    change('resolved', { name, previous: work, value }).catch((e) => toast(e.message))
   }
 }
 function settings() {
@@ -608,7 +527,7 @@ const extra = {
     const [action, type, remote] = JSON.parse(v)
     applyRefGroup(action, refKeys(type, remote))
   },
-  predict: async (name) => simple('병합 사전 확인 · ' + name, await api('predict', { name })),
+  predict: (name) => mergeForecast(name),
   cherries: () =>
     change(
       'cherries',

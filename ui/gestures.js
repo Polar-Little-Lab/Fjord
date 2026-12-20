@@ -22,11 +22,17 @@ function paintFiles() {
     if (!all) continue
     const cached = group.dataset.side === 'cached'
     if (count === 1 && !fileQuery) count = 0
-    const label = (count ? count + '개' : '전체') + (cached ? ' 해제' : ' 추가')
+    const mixed = !cached && s?.changes.some((f) => f.conflict)
+    const label = (count ? count + '개' : mixed ? '충돌 제외' : '전체') + (cached ? ' 해제' : ' 추가')
     all.querySelector('span').textContent = label
     all.title = count ? label : fileQuery ? '전체 작업은 필터를 지운 후 사용할 수 있습니다.' : label
     all.setAttribute('aria-label', label)
-    all.disabled = !count && (!rows.length || !!fileQuery)
+    const blocked =
+      mixed &&
+      (count
+        ? rows.some((b) => pickedFiles.has(b) && b.parentElement.querySelector('[data-a=conflict]'))
+        : !s.changes.some((f) => f.y !== ' ' && !f.conflict))
+    all.disabled = blocked || (!count && (!rows.length || !!fileQuery))
     all.classList.toggle('applyPicked', !!count)
   }
 }
@@ -190,6 +196,7 @@ document.addEventListener(
       }
     } else if (
       a &&
+      a.dataset.a !== 'conflict' &&
       (a.classList.contains('applyPicked') ||
         (pickedFiles.size > 1 && pickedFiles.has(a.parentElement.querySelector('.file'))))
     ) {

@@ -62,6 +62,7 @@ async function reviewStack(chain) {
   }
   if (s !== current) return
   const { rows, base, tip } = plan
+  const preserve = rows.flatMap((r) => r.manual || [])
   const busy = rows.filter((r) => s.trees.some((t) => t.branch === r.name))
   const reason = busy.length
     ? '워크트리에서 사용 중인 브랜치를 먼저 전환하세요. ' + busy.map((r) => r.name).join(', ')
@@ -92,6 +93,11 @@ async function reviewStack(chain) {
         )
         .join('') +
       '</div><p class="dim">임시 워크트리에서 순서대로 Rebase합니다. 충돌하면 기존 브랜치를 유지합니다. 성공하면 커밋 ID가 바뀌며 이 세션에서 마지막 작업을 한 번에 되돌릴 수 있습니다. 원격에는 전송하지 않습니다.</p>' +
+      (preserve.length
+        ? '<label class="preserveMerge"><input type="checkbox" id="preserveMerge"> 수동 병합 ' +
+          preserve.length +
+          '건의 저장된 결과를 재적용합니다. 각 부모에서 같은 결과가 나올 때만 진행합니다. 재작성 시 커밋 훅은 실행되지 않으며 기존 서명은 유지되지 않습니다.</label>'
+        : '') +
       (reason ? '<p class="mod">' + esc(reason) + '</p>' : '') +
       '<div class="flex formActions">' +
       grow +
@@ -101,11 +107,15 @@ async function reviewStack(chain) {
       '>재배치 실행</button></div>',
     true,
   )
+  if (preserve.length && !reason) {
+    $('#runStack').disabled = true
+    $('#preserveMerge').onchange = (e) => ($('#runStack').disabled = !e.target.checked)
+  }
   $('#runStack').onclick = async () => {
     dialog.close()
     if (s !== current) return
     try {
-      await change('restack', { chain, heads: [tip, ...rows.map((r) => r.old)] })
+      await change('restack', { chain, preserve, heads: [tip, ...rows.map((r) => r.old)] })
       toast('로컬 스택 재배치 완료 · PR 스택에서 되돌릴 수 있습니다.')
       if (s?.root === current.root && s.remotes.length) {
         const done = await api('stackUndoInfo')

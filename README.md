@@ -1,10 +1,17 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC7](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.7)입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC7](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.7)이며 main은 **0.3.1-dev.8**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
+
+## RC7 이후 개발판
+
+- [병합 사전 검사](docs/merge-forecast.png)에서 로컬과 원격 추적 브랜치를 나눠 검사하고 파일명이나 브랜치명으로 검색합니다. 예상 충돌 파일을 누르면 두 커밋에서 해당 파일만 비교합니다. 최신 원격 상태를 보려면 먼저 Fetch하세요. 미커밋 변경은 검사에서 제외됩니다.
+- [작업 패널](docs/merge-panel.png)에서 충돌 개수를 확인하고 해결을 시작합니다. 전체 추가는 미해결 파일을 건너뜁니다.
+- [충돌 해결](docs/merge-lines.png)에서 양쪽의 필요한 줄만 고르거나 양쪽을 원하는 순서로 합칩니다. F7과 Shift+F7으로 이동하고 결과를 직접 편집한 뒤 저장하고 다음 파일로 넘어갈 수 있습니다. 창을 닫아도 같은 세션에서 인덱스와 파일이 그대로면 최근 8개 파일의 초안을 복원합니다. 앱을 종료하면 초안은 사라집니다.
+- 두 부모를 수동 병합한 PR 스택은 미리 보기에서 명시적으로 선택하면 저장된 결과를 재적용합니다. 각 부모와 분기점에서 독립적으로 계산한 결과가 일치해야 합니다. Git의 `merge-tree --write-tree --merge-base` 지원이 필요합니다. 이 경로는 `commit-tree`를 사용해 커밋 훅을 실행하지 않으며 기존 서명은 유지되지 않습니다. 원격 Push는 별도입니다.
 
 ## RC7 변경 사항
 

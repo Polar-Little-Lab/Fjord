@@ -1072,3 +1072,176 @@ dialog .feedAlertOption {
   height: 15px;
   margin: 0;
 }
+
+dialog[open]:has(.tri) {
+  --code-height: clamp(100px, calc((100dvh - 358px) / 2), 34vh);
+  width: min(1440px, calc(100vw - 48px));
+}
+.mergeTop {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.mergeTop button,
+.mergeFooter button {
+  min-height: 32px;
+  padding: 5px 12px;
+}
+.mergeTop button[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--hot);
+}
+#mergeHint {
+  font-size: 12px;
+}
+.tri .flex.blockActions {
+  gap: 6px;
+}
+.tri .flex.blockActions[hidden],
+.tri .flex button[hidden],
+.tri .sourcePane.picking textarea,
+.tri .sourcePane.picking:before,
+.tri .sourcePane.picking :is(.take, .insert),
+.tri .sourcePane:not(.picking) :is(.selectSide, .mergeLines) {
+  display: none;
+}
+.tri .mergeLines {
+  height: var(--code-height);
+  grid-column: 1/-1;
+  background: var(--field);
+  overflow: auto;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.tri .mergeLines label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 12px;
+  margin: 0;
+  width: max-content;
+  min-width: 100%;
+  cursor: pointer;
+  line-height: 24px;
+  font-size: 12px;
+}
+.tri .mergeLines input[type='checkbox'] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+.tri .mergeLines span {
+  min-width: 26px;
+  text-align: right;
+  color: var(--muted);
+}
+.tri .mergeLines code {
+  white-space: pre;
+  color: var(--fg);
+  font:
+    13px/24px ui-monospace,
+    monospace;
+}
+.tri .mergeLines label:hover,
+.tri .mergeLines label:has(:checked) {
+  background: var(--sel);
+}
+.tri .sourcePane:first-child .mergeLines {
+  box-shadow: inset 3px 0 #779ee2;
+}
+.tri .sourcePane:last-child .mergeLines {
+  box-shadow: inset 3px 0 #54b79b;
+}
+.tri #applyLines:enabled {
+  color: var(--hot);
+  background: var(--sel);
+}
+#mergeOut::selection {
+  background: var(--sel);
+  color: var(--fg);
+}
+.mergeFooter {
+  gap: 12px;
+}
+#remaining {
+  overflow-wrap: anywhere;
+}
+dialog[open]:has(#forecastRows) {
+  width: min(920px, calc(100vw - 48px));
+  height: min(610px, calc(100dvh - 48px));
+  display: flex;
+  flex-direction: column;
+}
+#forecastRows {
+  flex: 1;
+}
+#forecastRows table {
+  table-layout: fixed;
+}
+#forecastRows th:first-child {
+  width: 31%;
+}
+#forecastRows th:nth-child(2) {
+  width: 21%;
+}
+#forecastRows td {
+  overflow-wrap: anywhere;
+}
+#forecastRows td button {
+  max-width: 100%;
+  display: flex;
+  padding: 6px;
+}
+#forecastOnly[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--hot);
+}
+#forecastRows p {
+  text-align: center;
+  color: var(--muted);
+  padding: 24px;
+}
+dialog .preserveMerge {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+}
+dialog .preserveMerge input {
+  width: 16px;
+  min-height: 16px;
+  flex: none;
+}
+.conflictNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--rail);
+  border-bottom: 1px solid var(--line);
+  color: var(--fg);
+}
+.conflictNotice strong {
+  color: var(--del, #ef987e);
+  font-weight: 600;
+}
+body.light .conflictNotice strong {
+  color: #ab392a;
+}
+.conflictNotice button {
+  color: var(--hot);
+  min-height: 30px;
+  padding-inline: 8px;
+}
+article .group .flex > button[data-a='conflict']:not(.file) {
+  opacity: 1;
+  color: var(--hot);
+  width: auto;
+  min-width: 62px;
+  padding-inline: 7px;
+  gap: 5px;
+}

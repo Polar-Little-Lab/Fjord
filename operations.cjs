@@ -162,15 +162,21 @@ async function operations(root, d, { g, git, file, hash, check, ref, regular, ba
     case 'predictMany': {
       check(Array.isArray(d.names) && d.names.length <= 25)
       const list = []
+      const head = hash((await g('rev-parse', '--verify', 'HEAD')).trim())
+      if (d.head) check(head === d.head, 'HEAD가 바뀌었습니다. 저장소를 새로 고치세요.')
       for (const name of d.names) {
         try {
+          const qualified = /^refs\/(heads|remotes)\//.test(ref(name)) ? name : 'refs/heads/' + name
+          const id = hash((await g('rev-parse', '--verify', qualified + '^{commit}')).trim())
           const result = await git(
             root,
-            ['merge-tree', '--write-tree', '--name-only', 'HEAD', ref(name)],
+            ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', head, id],
             '',
             [0, 1],
           )
-          list.push({ name, files: result.split('\n\n')[0].split('\n').slice(1).filter(Boolean) })
+          const [tree, ...paths] = result.split('\0')
+          hash(tree)
+          list.push({ name, id, head, files: paths.filter(Boolean) })
         } catch {
           list.push({ name, error: true })
         }

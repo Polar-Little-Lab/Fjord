@@ -234,6 +234,9 @@ async function change(op, data = {}, prompt) {
       stackPush: '스택 Push 완료',
       stackUndo: '재배치 전으로 되돌렸습니다.',
       stage: '스테이징 완료',
+      stageFiles: (data.names?.length || 0) + '개 파일 스테이징 완료',
+      unstageFiles: (data.names?.length || 0) + '개 파일 스테이징 해제',
+      resolved: '충돌 해결 및 스테이징 완료',
       unstage: '스테이징 해제',
       cherries: 'Cherry-pick 완료',
     }[op] || '작업 완료 · ' + op,
@@ -877,13 +880,16 @@ function right() {
             '</span><span class="ell">' +
             esc(f.name) +
             '</span></button>' +
-            btn(cached ? 'unstage' : 'stage', cached ? 'Minus' : 'Plus', '', f.name) +
+            (f.conflict
+              ? btn('conflict', 'GitMerge', '해결', f.name)
+              : btn(cached ? 'unstage' : 'stage', cached ? 'Minus' : 'Plus', '', f.name)) +
             '</div>',
         )
         .join('') +
       '</div>'
     )
   }
+  const unresolved = s.changes.filter((f) => f.conflict)
   panel.innerHTML =
     (s.progress
       ? '<div class="pad mod">' +
@@ -891,6 +897,14 @@ function right() {
         ' 진행 중 ' +
         btn('continue', 'Check', '계속') +
         btn('abort', 'X', '중단') +
+        '</div>'
+      : '') +
+    (unresolved.length
+      ? '<div class="conflictNotice"><strong>충돌 ' +
+        unresolved.length +
+        '개</strong>' +
+        grow +
+        btn('conflict', 'GitMerge', '해결 시작', unresolved[0].name) +
         '</div>'
       : '') +
     (typeof fileControls === 'function' ? fileControls() : '') +
@@ -912,6 +926,10 @@ function right() {
     '</div>'
   if (typeof organizeFiles === 'function') organizeFiles()
   if (typeof stageDivider === 'function') stageDivider()
+  if (unresolved.length && $('article [data-a=continue]')) {
+    $('article [data-a=continue]').disabled = true
+    $('article [data-a=continue]').title = '충돌을 모두 해결한 후 진행할 수 있습니다.'
+  }
   const updateCommit = () => {
     const disabled =
       !$('#message').value.trim() ||
@@ -1471,6 +1489,14 @@ async function act(a, v = '', x, y) {
     )
   if (['stageAll', 'unstageAll'].includes(a) && fileQuery)
     return toast('전체 작업을 하려면 파일 필터를 지우세요.')
+  if (['stageAll', 'unstageAll'].includes(a) && s.changes.some((f) => f.conflict)) {
+    const stage = a === 'stageAll'
+    const names = s.changes
+      .filter((f) => !f.conflict && (stage ? f.y !== ' ' : ![' ', '?'].includes(f.x)))
+      .map((f) => f.name)
+    if (!names.length) return toast('충돌 이외의 대상 파일이 없습니다.')
+    return change(stage ? 'stageFiles' : 'unstageFiles', { names, snapshot: s.snapshot })
+  }
   if (['stage', 'unstage', 'stageAll', 'unstageAll'].includes(a))
     return change(a.replace('All', ''), { name: v, all: a.endsWith('All') })
   if (a === 'commit' && $('#message') && $('[data-a=commit]').disabled)
@@ -1568,8 +1594,17 @@ async function act(a, v = '', x, y) {
         v.slice(0, 8) +
         ' 실행할까요?',
     )
-  if (['ours', 'theirs'].includes(a))
-    return change('resolve', { mode: a, name: v }, v + ' 파일을 ' + a + ' 버전으로 덮어쓰고 스테이징할까요?')
+  if (['ours', 'theirs'].includes(a)) {
+    const root = s.root
+    const info = await api('conflictInfo', { name: v })
+    if (s?.root !== root) return
+    const side = a === 'ours' ? '2' : '3'
+    return change(
+      'selectSide',
+      { name: v, side, ...info },
+      v + ' · ' + a + (info.found.includes(side) ? ' 파일을 사용' : ' 삭제를 적용') + '하고 스테이징할까요?',
+    )
+  }
   if (['continue', 'abort'].includes(a))
     return change('progress', { mode: a, name: s.progress }, s.progress + ' · ' + a + ' 실행할까요?')
   if (

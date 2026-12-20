@@ -1,39 +1,4 @@
 'use strict'
-function bindBlocks(out) {
-  let i = 0
-  const tools = document.createElement('div')
-  tools.className = 'flex blockActions'
-  tools.innerHTML =
-    '<button type="button" data-block="prev">‹</button><span></span><button type="button" data-block="next">›</button><button type="button" data-block="ours">현재 쪽</button><button type="button" data-block="theirs">상대 쪽</button><button type="button" data-block="both">두 변경 모두</button>'
-  out.parentElement.querySelector('.flex').prepend(tools)
-  function update(focus) {
-    const blocks = conflictBlocks(out.value)
-    tools.hidden = !blocks.length
-    if (!blocks.length) return
-    i = (i + blocks.length) % blocks.length
-    tools.querySelector('span').textContent = i + 1 + ' / ' + blocks.length
-    if (focus) {
-      const b = blocks[i]
-      out.focus()
-      out.setSelectionRange(b.from, b.to)
-      out.scrollTop = Math.max(0, (out.value.slice(0, b.from).split('\n').length - 2) * 24)
-    }
-  }
-  tools.onclick = (e) => {
-    const action = e.target.dataset.block
-    if (!action) return
-    if (action === 'prev' || action === 'next') i += action === 'prev' ? -1 : 1
-    else {
-      const b = conflictBlocks(out.value)[i]
-      if (!b) return
-      out.setRangeText(action === 'both' ? b.ours + b.theirs : b[action], b.from, b.to, 'end')
-      out.dispatchEvent(new Event('input'))
-    }
-    update(true)
-  }
-  out.addEventListener('input', () => update(false))
-  update(false)
-}
 function columnMenu(x, y) {
   const keys = ['브랜치 / 태그', '그래프', '커밋 메시지', '작성자', '날짜', 'SHA']
   popup(

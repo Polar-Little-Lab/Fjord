@@ -46,13 +46,39 @@ function projected(commits, visible) {
   }
   return result.reverse()
 }
-function conflictBlocks(text) {
+function markerKind(line, size) {
+  const token = line.match(/^(<+|>+|\|+|=+)(?:[ \t].*)?\r?$/)?.[1]
+  return token?.length === size ? token[0] : ''
+}
+function hasMarkers(text, size = 7) {
+  return text.split('\n').some((line) => markerKind(line, size))
+}
+function conflictBlocks(text, size = 7) {
   const blocks = []
-  const re = /^<{7}[^\n]*\n([\s\S]*?)^={7}\r?\n([\s\S]*?)^>{7}[^\n]*(?:\n|$)/gm
-  for (const match of text.matchAll(re)) {
-    const ours = match[1].split(/^\|{7}[^\n]*\n/m)[0]
-    blocks.push({ from: match.index, to: match.index + match[0].length, ours, theirs: match[2] })
+  let start, base, divider
+  for (const m of text.matchAll(/^(?:<+|>+|\|+|=+)[^\n]*(?:\n|$)/gm)) {
+    const kind = markerKind(m[0].replace(/\n$/, ''), size)
+    if (!kind) continue
+    const line = { from: m.index, to: m.index + m[0].length }
+    if (kind === '<') {
+      start = line
+      base = divider = null
+    } else if (start) {
+      if (kind === '|' && !base && !divider) base = line
+      else if (kind === '=' && !divider) divider = line
+      else {
+        if (kind === '>' && divider)
+          blocks.push({
+            from: start.from,
+            to: line.to,
+            ours: text.slice(start.to, (base || divider).from),
+            theirs: text.slice(divider.to, line.from),
+            base: base ? text.slice(base.to, divider.from) : undefined,
+          })
+        start = null
+      }
+    }
   }
   return blocks
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { projected, conflictBlocks })
+if (typeof module !== 'undefined') Object.assign(module.exports, { projected, conflictBlocks, hasMarkers })

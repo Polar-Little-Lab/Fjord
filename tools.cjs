@@ -82,6 +82,11 @@ async function backup(root, name, body, format) {
   })
   return id
 }
+async function markerSize(g, n) {
+  const attr = (await g('check-attr', '-z', 'conflict-marker-size', '--', n)).split('\0')[2]
+  const size = Number.parseInt(attr, 10)
+  return Number.isSafeInteger(size) && size > 0 ? size : 7
+}
 async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
   const { name: n, value: v, mode, id } = d
   const safeUrl = (url) => check(/^(https:\/\/|ssh:\/\/|git@|\/|[A-Za-z]:[\\/])/.test(url))
@@ -191,6 +196,15 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
     case 'resolved': {
       const old = await textFile(root, file(n), d.charset)
       check(old === d.previous, '파일이 외부에서 변경됐습니다. 다시 열어 주세요.')
+      if (d.op === 'resolved') {
+        const stages = await g('ls-files', '-u', '-z', '--', n)
+        check(stages && stages === d.current, '충돌 상태가 변경됐습니다. 파일을 다시 열어 주세요.')
+        const size = await markerSize(g, n)
+        check(
+          typeof v === 'string' && !require('./ui/graph.js').hasMarkers(v, size),
+          '남은 충돌 표시를 확인하세요.',
+        )
+      }
       await backup(root, n, encoded(old, d.charset).toString('base64'), 'base64')
       if (d.op === 'discard') return g('restore', '--worktree', '--', n)
       check(typeof v === 'string')
@@ -219,7 +233,14 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
       const stages = await g('ls-files', '-u', '-z', '--', n)
       check(stages, '충돌 파일이 아닙니다.')
       const read = (i) => (stages.includes(' ' + i + '\t') ? g('show', ':' + i + ':' + n) : '')
-      return { ours: await read(2), theirs: await read(3), base: await read(1), work }
+      return {
+        ours: await read(2),
+        theirs: await read(3),
+        base: await read(1),
+        work,
+        current: stages,
+        size: await markerSize(g, n),
+      }
     }
     case 'predict':
       return git(root, ['merge-tree', '--write-tree', '--name-only', 'HEAD', ref(n)], '', [0, 1]).then(
