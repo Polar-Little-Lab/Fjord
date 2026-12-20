@@ -1,10 +1,14 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC3](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.3)이며 main은 **0.3.0-rc.3**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC3](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.3)이며 main은 **0.3.1-dev.4**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
+
+## main 개발판
+
+- 탭 바는 첫 탭부터 표시합니다. [Launchpad](docs/launch.png)에서 PR과 이슈를 검색할 수 있고, [연동 오류](docs/launch-offline.png)가 겹치면 계정 설정과 다시 시도를 한 곳에 표시합니다.
 
 ## RC3 변경 사항
 

@@ -100,9 +100,62 @@ async function test() {
     await page.click('dialog .primary')
     await action('commitRow').waitFor()
     await page.evaluate(() => document.fonts.ready)
-    await page.waitForFunction(() => document.querySelector('.brand img')?.naturalWidth > 0)
+    assert.equal(await page.locator('#tabs .brand').count(), 0)
     await page.waitForSelector('nav [data-a=push] .syncCount')
     await shot('workspace')
+    const mockHosting = async (route) => {
+      const data = route.request().postDataJSON()
+      if (data.op !== 'hosting') return route.continue()
+      const result =
+        data.kind === 'reviews' ? [{ id: 31, title: 'Improve repository search', author: 'Polar' }] : []
+      return route.fulfill({
+        json:
+          mode === 'offline' || (mode === 'partial' && data.kind === 'issues')
+            ? { error: 'gh CLI를 설치하고 로그인하세요.' }
+            : { result },
+      })
+    }
+    let mode = 'offline'
+    await page.route('**/api', mockHosting)
+    await click('launch')
+    await page.waitForSelector('.launchNotice')
+    assert.equal(await page.getByText('gh CLI를 설치하고 로그인하세요.').count(), 1)
+    assert.ok(await page.isHidden('#launchFilter'))
+    const captureLaunch = async (name) => {
+      if (process.env.SHOTS)
+        await page.locator('dialog').screenshot({ path: path.join(process.env.SHOTS, name + '.png') })
+    }
+    await captureLaunch('launch-offline')
+    mode = 'partial'
+    await page.click('dialog [data-a=launch]')
+    await page.waitForSelector('#launchItems .choice')
+    assert.equal(await page.locator('.launchNotice').count(), 1)
+    mode = 'online'
+    await page.click('dialog [data-a=launch]')
+    await page.waitForSelector('#launchItems .choice')
+    await page.setViewportSize({ width: 960, height: 620 })
+    const spacingLaunch = await page.evaluate(() => {
+      const rect = (q) => document.querySelector(q).getBoundingClientRect()
+      const input = rect('#launchFilter'),
+        tools = rect('.modalTools')
+      return [
+        input.top - tools.bottom,
+        rect('#launchItems').top - input.bottom,
+        rect('#launchItems h4').left - input.left,
+        rect('#launchItems p').left - input.left,
+        rect('dialog').bottom <= innerHeight,
+      ]
+    })
+    assert.deepEqual(spacingLaunch, [20, 20, 0, 0, true])
+    await captureLaunch('launch')
+    await page.fill('#launchFilter', '#31')
+    assert.equal(await page.locator('#launchItems .choice').count(), 1)
+    await page.fill('#launchFilter', 'absent')
+    assert.equal(await page.locator('#launchItems .choice').count(), 0)
+    await page.click('dialog [data-a=cancel]')
+    await page.unroute('**/api', mockHosting)
+    await page.setViewportSize({ width: 1480, height: 900 })
+    console.log('PASS Launchpad offline, retry, partial results, spacing and filtering')
     await click('exchange')
     await page.fill('[name=remote]', 'origin')
     await page.locator('[name=channel]').focus()
@@ -134,7 +187,7 @@ async function test() {
     )
     await page.setViewportSize({ width: 1480, height: 900 })
     await page.keyboard.press('Escape')
-    await page.click('#tabs > [data-a=home]:not(.brand)')
+    await page.click('#tabs > [data-a=home]')
     await page.waitForSelector('#repoSearch')
     await shot('home')
     await page.click('#repoResults [data-a=favorite]')

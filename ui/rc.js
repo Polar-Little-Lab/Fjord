@@ -142,7 +142,7 @@ Object.assign(extra, {
   version: () =>
     simple(
       'Fjord · 개발판',
-      '버전 0.3.0-rc.3\nGitHub Releases · Polar-Little-Lab/Fjord\n개발판은 테스트용 복제본에서 먼저 사용하세요.',
+      '버전 0.3.1-dev.4\nGitHub Releases · Polar-Little-Lab/Fjord\n개발판은 테스트용 복제본에서 먼저 사용하세요.',
     ),
 })
 applyWidths()

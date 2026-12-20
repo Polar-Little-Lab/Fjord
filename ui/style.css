@@ -95,13 +95,6 @@ header {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.brand {
-  color: var(--hot);
-  letter-spacing: 0.5px;
-  font-weight: 700;
-  font-size: 15px;
-  padding-right: 18px;
-}
 .tab {
   height: 100%;
   display: flex;

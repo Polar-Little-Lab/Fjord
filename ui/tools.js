@@ -865,44 +865,65 @@ function onDraw() {
 startup()
 columns()
 async function launchpad() {
-  const provider = localStorage.fjordProvider || 'github'
+  const gitlab = localStorage.fjordProvider === 'gitlab'
+  const provider = gitlab ? 'gitlab' : 'github'
+  const review = gitlab ? 'Merge Requests' : 'Pull Requests'
   modal(
-    'Launchpad · ' + provider,
-    '<div class="flex">' +
-      btn('writeReview', 'GitPullRequest', '새 PR / MR') +
+    'Launchpad · ' + (gitlab ? 'GitLab' : 'GitHub'),
+    '<div class="launchBody"><div class="modalTools">' +
+      btn('writeReview', 'GitPullRequest', gitlab ? '새 MR' : '새 PR') +
       btn('writeIssue', 'CircleDot', '새 이슈') +
       btn('team', 'Users', '팀 작업 현황') +
-      '</div><input id="launchFilter" placeholder="제목, 작성자, 번호 검색" style="width:100%"><div id="launchItems">불러오는 중…</div>',
-    true,
+      '</div><input type="search" id="launchFilter" aria-label="제목, 작성자, 번호 검색" placeholder="제목, 작성자, 번호 검색"><div id="launchItems" aria-live="polite" aria-busy="true">불러오는 중…</div></div>',
   )
   const target = $('#launchItems'),
     filter = $('#launchFilter')
+  filter.focus()
   const response = await Promise.allSettled(
     ['reviews', 'issues'].map((kind) => api('hosting', { provider, kind })),
   )
+  if (!target.isConnected || !dialog.open) return
+  const errorBox = (error) =>
+    '<div class="launchNotice"><p>' +
+    esc(error.message) +
+    '</p><div class="modalTools">' +
+    btn('accountCenter', 'Settings', '계정 설정') +
+    btn('launch', 'RefreshCw', '다시 시도') +
+    '</div></div>'
+  target.setAttribute('aria-busy', 'false')
+  if (response.every((r) => r.status === 'rejected' && r.reason.message === response[0].reason.message)) {
+    filter.hidden = true
+    target.innerHTML = errorBox(response[0].reason)
+    target.querySelector('button').focus({ preventScroll: true })
+    return
+  }
   filter.oninput = () => {
+    const query = filter.value.trim().toLowerCase()
     target.innerHTML = response
-      .map(
-        (r, i) =>
-          '<h3 class="pad">' +
-          (i ? '이슈' : 'Pull Requests') +
-          '</h3>' +
-          (r.status === 'fulfilled'
-            ? r.value
-                .filter((a) => (a.title + a.author + a.id).toLowerCase().includes(filter.value.toLowerCase()))
-                .map((a) =>
-                  btn(
-                    i ? 'issuesItem' : 'reviewsItem',
-                    i ? 'CircleDot' : 'GitPullRequest',
-                    '#' + a.id + ' · ' + a.title + ' · ' + a.author,
-                    a.id,
-                    'choice',
-                  ),
-                )
-                .join('') || '열린 항목 없음'
-            : esc(r.reason.message)),
-      )
+      .map((r, i) => {
+        const title = i ? '이슈' : review
+        const rows =
+          r.status === 'fulfilled'
+            ? r.value.filter((a) => [a.title, a.author, '#' + a.id].join(' ').toLowerCase().includes(query))
+            : null
+        const head = '<h4>' + title + (rows ? ' <span>' + rows.length + '</span>' : '') + '</h4>'
+        const content = rows
+          ? rows
+              .map((a) =>
+                btn(
+                  i ? 'issuesItem' : 'reviewsItem',
+                  i ? 'CircleDot' : 'GitPullRequest',
+                  '#' + a.id + ' · ' + a.title + (a.author ? ' · ' + a.author : ''),
+                  a.id,
+                  'choice',
+                ),
+              )
+              .join('') || '<p>' + (query ? '검색 결과가 없습니다.' : '열린 항목이 없습니다.') + '</p>'
+          : errorBox(r.reason)
+        return '<section>' + head + content + '</section>'
+      })
       .join('')
+    target.scrollTop = 0
   }
   filter.oninput()
 }
@@ -1163,7 +1184,7 @@ async function exchangeView() {
   if (root !== s.root) return
   modal(
     '팀 공유 · ' + channelFor().channel,
-    '<div class="flex">' +
+    '<div class="modalTools">' +
       btn('channelSettings', 'Settings', '채널') +
       btn('sharePatch', 'FileText', '스테이징 패치 공유') +
       btn('shareStatus', 'GitBranch', '작업 상태 공유') +

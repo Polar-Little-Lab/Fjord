@@ -229,7 +229,6 @@ function render() {
   document.body.classList.toggle('home', !s)
   document.title = (s ? s.name + ' · ' : '') + 'Fjord'
   $('#tabs').innerHTML =
-    '<button class="brand" data-a="home" title="Fjord 홈"><img src="mark.png" alt="">Fjord</button>' +
     tabs
       .map(
         (t) =>
