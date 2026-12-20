@@ -39,7 +39,7 @@ async function newTerm() {
   fit.fit()
   let id
   try {
-    id = await nativeTerminal.open(root, term.cols, term.rows)
+    id = await nativeTerminal.open(root, term.cols, term.rows, pref.shell || 'default')
   } finally {
     if (!id) {
       el.remove()

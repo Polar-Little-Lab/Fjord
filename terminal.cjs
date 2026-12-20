@@ -11,11 +11,19 @@ module.exports = function register(ipc, origin, opened, authorize) {
     const item = sessions.get(id)
     if (item && trusted(e) && item.owner === e.sender) return item.p
   }
-  ipc.handle('shell-open', async (e, cwd, cols, rows) => {
+  ipc.handle('shell-open', async (e, cwd, cols, rows, choice) => {
     if (!trusted(e) || !opened(cwd) || !dimension(cols) || !dimension(rows))
       throw Error('저장소 탭을 다시 열어 주세요.')
     if (!(await authorize(cwd)) || !trusted(e)) return null
-    const shell = process.platform === 'win32' ? 'powershell.exe' : os.userInfo().shell || '/bin/sh'
+    const windows = process.platform === 'win32'
+    const allowed = windows ? ['powershell.exe', 'pwsh.exe', 'cmd.exe', 'wsl.exe'] : ['bash', 'zsh', 'sh']
+    const shell = allowed.includes(choice)
+      ? windows
+        ? choice
+        : '/bin/' + choice
+      : windows
+        ? 'powershell.exe'
+        : os.userInfo().shell || '/bin/sh'
     const env = { ...process.env, TERM: 'xterm-256color' }
     delete env.ELECTRON_RUN_AS_NODE
     const p = require('node-pty').spawn(shell, [], { cwd, env, cols, rows, name: 'xterm-256color' })

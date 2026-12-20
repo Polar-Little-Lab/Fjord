@@ -143,3 +143,51 @@ test('shared feed on a bare remote preserves local HEAD and index', async (t) =>
   assert.equal(await g('status', '--porcelain'), '')
   await assert.rejects(cmd('sendEntry', { ...c, channel: '../main' }))
 })
+test('filtered lanes join through hidden merges without duplicate edges', () => {
+  const { projected } = require('../ui/graph.js')
+  const rows = [['a', 'b', 'c'], ['b', 'd'], ['c', 'd', 'e'], ['d'], ['e']].map(([id, ...parents]) => ({
+    id,
+    parents,
+  }))
+  assert.deepEqual(projected(rows, new Set(['a', 'd', 'e']))[0], {
+    id: 'a',
+    parents: ['d', 'e'],
+    indirect: true,
+  })
+})
+test('diff3 and repeated conflicts preserve adjacent text', () => {
+  const { conflictBlocks } = require('../ui/graph.js')
+  const piece = '<<<<<<< HEAD\nA\n||||||| base\nX\n=======\nB\n>>>>>>> incoming\n'
+  const raw = 'text\n' + piece + 'else\n' + piece
+  const blocks = conflictBlocks(raw)
+  assert.equal(blocks.length, 2)
+  assert.equal(blocks[0].ours, 'A\n')
+  assert.equal(blocks[1].theirs, 'B\n')
+  assert.equal(raw.slice(blocks[0].to, blocks[1].from), 'else\n')
+})
+test('Gitflow release tags main and back merges to develop', async (t) => {
+  const { cmd, g } = await setup(t)
+  await g('branch', 'develop')
+  await cmd('flowStart', { name: '1', mode: 'release', value: 'develop' })
+  await g('commit', '--allow-empty', '-m', 'final')
+  await cmd('flowFinish', { name: 'release/1', value: 'main', back: 'develop', tag: 'v1' })
+  assert.equal(await g('rev-parse', 'v1^{}'), await g('rev-parse', 'main'))
+  await g('merge-base', '--is-ancestor', 'release/1', 'develop')
+  assert.equal((await g('branch', '--show-current')).trim(), 'develop')
+  assert.equal((await cmd('fullSearch', { value: 'final' }))[0][2], 'final')
+})
+test('binary image comparison distinguishes HEAD, index and worktree', async (t) => {
+  const { root, g, cmd } = await setup(t)
+  const name = 'a b.png',
+    write = (i) => fs.writeFile(path.join(root, name), Buffer.from([0, i]))
+  await write(1)
+  await g('add', '--', name)
+  await g('commit', '-m', 'image')
+  await write(2)
+  await g('add', '--', name)
+  await write(3)
+  const values = async (mode) =>
+    (await cmd('image', { mode, name })).map((x) => Buffer.from(x.split(',')[1], 'base64')[1])
+  assert.deepEqual(await values('cached'), [1, 2])
+  assert.deepEqual(await values('working'), [2, 3])
+})

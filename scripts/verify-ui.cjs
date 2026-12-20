@@ -133,7 +133,7 @@ async function test() {
     await page.locator('[data-a=working][data-v="app.js"]').click()
     await page.waitForSelector('.tri textarea')
     await shot('conflict')
-    await page.locator('.take').last().click()
+    await page.click('[data-block=theirs]')
     await page.click('#resolve')
     await page.locator('[data-a=cached][data-v="app.js"]').waitFor()
     assert.equal(await g('show', ':app.js'), 'const panel = "incoming"\n')

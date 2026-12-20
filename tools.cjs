@@ -1,8 +1,38 @@
 const fs = require('node:fs/promises'),
   path = require('node:path'),
   { randomUUID } = require('node:crypto')
-const { tmpdir } = require('node:os')
-const backups = new Map()
+function vault(root) {
+  const key = require('node:crypto').createHash('sha256').update(root).digest('hex')
+  return path.join(require('node:os').homedir(), '.fjord', 'backups', key)
+}
+async function entries(root) {
+  const dir = vault(root)
+  const files = await fs.readdir(dir).catch((e) => {
+    if (e.code === 'ENOENT') return []
+    throw e
+  })
+  const items = []
+  for (const f of files.filter((f) => /^[a-f0-9-]{36}\.json$/.test(f))) {
+    const { name, time } = JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'))
+    items.push({ name, time, id: f.slice(0, -5) })
+  }
+  return items.sort((a, b) => b.time - a.time)
+}
+async function imageVersion(root, spec) {
+  const exec = require('node:util').promisify(require('node:child_process').execFile)
+  try {
+    const { stdout } = await exec('git', ['cat-file', 'blob', spec], {
+      cwd: root,
+      encoding: 'buffer',
+      maxBuffer: 5000000,
+      windowsHide: true,
+    })
+    return stdout
+  } catch (e) {
+    if (e.code === 128) return null
+    throw e
+  }
+}
 async function regular(root, name, create = false) {
   const target = path.join(root, name)
   const parent = await fs.realpath(path.dirname(target))
@@ -27,9 +57,12 @@ async function textFile(root, name) {
 }
 async function backup(root, name, body) {
   const id = randomUUID(),
-    location = path.join(tmpdir(), 'fjord-' + id)
-  await fs.writeFile(location, body, { flag: 'wx', mode: 0o600 })
-  backups.set(id, { root, name, location })
+    dir = vault(root)
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+  await fs.writeFile(path.join(dir, id + '.json'), JSON.stringify({ name, time: Date.now(), body }), {
+    flag: 'wx',
+    mode: 0o600,
+  })
   return id
 }
 async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
@@ -79,7 +112,20 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
     case 'image': {
       const fmt = path.extname(file(n)).slice(1).toLowerCase()
       check(['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(fmt))
-      return 'data:image/' + fmt + ';base64,' + (await fs.readFile(await regular(root, n))).toString('base64')
+      const pair =
+        mode === 'past' ? [hash(id) + '^:', id + ':'] : mode === 'cached' ? ['HEAD:', ':'] : [':', null]
+      return Promise.all(
+        pair.map(async (prefix) => {
+          const data =
+            prefix === null
+              ? await fs.readFile(await regular(root, n)).catch((e) => {
+                  if (e.code === 'ENOENT') return null
+                  throw e
+                })
+              : await imageVersion(root, prefix + n)
+          return data ? 'data:image/' + fmt + ';base64,' + data.toString('base64') : null
+        }),
+      )
     }
     case 'create':
       await fs.writeFile(await regular(root, file(n), true), v, { flag: 'wx' })
@@ -97,17 +143,15 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
       return true
     }
     case 'backups':
-      return [...backups.entries()]
-        .filter(([, b]) => b.root === root)
-        .map(([id, b]) => ({ id, name: b.name }))
-        .reverse()
+      return entries(root)
+    case 'clearBackups':
+      for (const b of await entries(root)) await fs.unlink(path.join(vault(root), b.id + '.json'))
+      return true
     case 'recoverFile': {
-      const b = backups.get(id)
-      check(b?.root === root)
-      const target = await regular(root, b.name, true)
-      await fs.writeFile(target + '.restored-' + id.slice(0, 6), await fs.readFile(b.location), {
-        flag: 'wx',
-      })
+      check(/^[a-f0-9-]{36}$/.test(id))
+      const b = JSON.parse(await fs.readFile(path.join(vault(root), id + '.json'), 'utf8'))
+      const target = await regular(root, file(b.name), true)
+      await fs.writeFile(target + '.restored-' + id.slice(0, 6), b.body, { flag: 'wx', mode: 0o600 })
       return true
     }
     case 'conflict': {
@@ -176,8 +220,16 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
       if (!d.checkOnly) await git(root, ['apply', '-'], v)
       return true
     }
-    case 'template':
-      return git(root, ['config', '--local', '--get', 'fjord.template'], '', [0, 1])
+    case 'template': {
+      const local = await git(root, ['config', '--local', '--get', 'fjord.template'], '', [0, 1])
+      if (local) return local
+      const target = (await git(root, ['config', '--path', '--get', 'commit.template'], '', [0, 1])).trimEnd()
+      if (!target) return ''
+      const template = path.resolve(root, target)
+      const stat = await fs.lstat(template)
+      check(stat.isFile() && stat.size < 100000)
+      return fs.readFile(template, 'utf8')
+    }
     case 'setTemplate':
       return g('config', '--local', 'fjord.template', v)
     case 'hooks': {
@@ -199,8 +251,21 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
         '작업 폴더가 깨끗해야 합니다.',
       )
       check((await g('branch', '--show-current')).trim() === n)
+      check(n !== v)
+      if (d.tag) {
+        check(/^(release|hotfix)\//.test(n) && d.back !== n && d.back !== v)
+        await g('show-ref', '--verify', 'refs/heads/' + ref(d.back))
+        await g('check-ref-format', 'refs/tags/' + ref(d.tag))
+        check(!(await g('tag', '--list', d.tag)), '이미 있는 태그입니다.')
+      }
       await g('switch', ref(v))
-      return g('merge', '--no-ff', '--no-edit', ref(n))
+      await g('merge', '--no-ff', '--no-edit', ref(n))
+      if (d.tag) {
+        await g('tag', '-a', d.tag, '-m', d.tag)
+        await g('switch', d.back)
+        await g('merge', '--no-ff', '--no-edit', n)
+      }
+      return true
     }
     case 'identity': {
       check(n?.trim() && v?.includes('@'))
@@ -216,10 +281,7 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
         (await g('count-objects', '-v')).trim(),
       ].join('\n')
     case 'fullSearch':
-      return list(await g('log', '--all', '--format=%H%x00%an%x00%s'))
-        .filter((l) => l.toLowerCase().includes(v.toLowerCase()))
-        .slice(0, 300)
-        .map((l) => l.split('\0'))
+      return require('./history.cjs')(root, v)
     case 'inspect':
       return {
         id: hash(id),

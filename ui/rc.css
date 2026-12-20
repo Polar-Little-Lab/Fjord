@@ -1,0 +1,137 @@
+.cols [data-col] {
+  position: relative;
+  cursor: grab;
+}
+.cols [data-col]:after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+}
+.cols [data-col]:hover:after {
+  border-right: 2px solid #60b7b0;
+}
+.row .refs .pill {
+  font-weight: 500;
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 3px;
+}
+#scroll .row:not(.cols) {
+  font-size: 13px;
+}
+#scroll .row.selected {
+  box-shadow: none;
+  background: #35516c;
+}
+body.light #scroll .row.selected {
+  background: #c8e1f9;
+}
+#scroll .row:hover:not(.selected) {
+  background: #ffffff0e;
+}
+#scroll .row .avatar {
+  font-size: 10px;
+  font-weight: 600;
+}
+#scroll .row .refs .ghost {
+  color: #9099ab;
+  font-size: 11px;
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#scroll .row:not(:hover) .ghost {
+  display: none;
+}
+.blockActions {
+  font-size: 12px;
+}
+.blockActions button {
+  padding: 3px 9px !important;
+}
+.blockActions button:hover {
+  color: white;
+  background: #307258;
+}
+.group .file > span:first-child {
+  font-size: 12px !important;
+}
+.group .file .new {
+  color: #64cf93;
+}
+.group .bar {
+  height: 34px;
+}
+.group .file {
+  min-height: 28px;
+}
+.group .flex:not(:hover) > button:not(.file) {
+  opacity: 0.15;
+}
+#scroll .row .author .avatar {
+  color: #fff;
+}
+nav .combo span {
+  font-size: 12px;
+}
+header .tab {
+  min-width: 112px;
+}
+header .tab button:first-child {
+  flex: 1;
+}
+header .tab.current {
+  background: #292f38;
+}
+header .tab[title] {
+  border-bottom: 2px solid var(--hot);
+}
+body.light header .tab.current {
+  background: #dfe7ef;
+}
+.editor #message,
+.editor #description {
+  width: 100%;
+  background: #171a20;
+  border: 1px solid #414654;
+  border-radius: 3px;
+  padding: 8px;
+}
+.editor #description {
+  min-height: 74px;
+  height: 84px;
+  resize: vertical;
+}
+.editor #message:focus,
+.editor #description:focus {
+  border-color: #77bce1;
+  outline: none;
+}
+.editor .primary {
+  background: #3572b6;
+  color: #fff;
+}
+.editor .primary:hover {
+  background: #417fcb;
+}
+body.light .editor #message,
+body.light .editor #description {
+  background: white;
+  color: #202638;
+}
+.images {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  text-align: center;
+}
+.images img {
+  max-width: 100%;
+  max-height: 65vh;
+  background: repeating-conic-gradient(#393e45 0% 25%, #2b3038 0% 50%) 0 0/20px 20px;
+}

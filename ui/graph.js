@@ -27,3 +27,32 @@ function layout(commits) {
   })
 }
 if (typeof module !== 'undefined') module.exports = layout
+
+// Process parents first and contract hidden chains to their nearest visible ancestors.
+function projected(commits, visible) {
+  const links = new Map(),
+    result = []
+  for (let i = commits.length - 1; i >= 0; i--) {
+    const c = commits[i],
+      parents = new Set()
+    for (const p of c.parents) {
+      if (visible.has(p)) parents.add(p)
+      else for (const id of links.get(p) || []) parents.add(id)
+    }
+    const ids = [...parents]
+    if (visible.has(c.id))
+      result.push({ ...c, parents: ids, indirect: c.parents.some((p) => !visible.has(p)) })
+    else links.set(c.id, ids)
+  }
+  return result.reverse()
+}
+function conflictBlocks(text) {
+  const blocks = []
+  const re = /^<{7}[^\n]*\n([\s\S]*?)^={7}\r?\n([\s\S]*?)^>{7}[^\n]*(?:\n|$)/gm
+  for (const match of text.matchAll(re)) {
+    const ours = match[1].split(/^\|{7}[^\n]*\n/m)[0]
+    blocks.push({ from: match.index, to: match.index + match[0].length, ours, theirs: match[2] })
+  }
+  return blocks
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { projected, conflictBlocks })

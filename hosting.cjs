@@ -22,15 +22,13 @@ async function hosting(cwd, d) {
       maxBuffer: 4e6,
       env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
     })
-    return [JSON.parse(stdout)]
-      .flat()
-      .map((r) => ({
-        id: r.number ?? r.iid,
-        title: r.title,
-        url: r.url ?? r.web_url,
-        body: r.body ?? r.description,
-        author: r.author?.login ?? r.author?.username,
-      }))
+    return [JSON.parse(stdout)].flat().map((r) => ({
+      id: r.number ?? r.iid,
+      title: r.title,
+      url: r.url ?? r.web_url,
+      body: r.body ?? r.description,
+      author: r.author?.login ?? r.author?.username,
+    }))
   } catch (e) {
     if (e.code === 'ENOENT') throw Error(bin + ' CLI를 설치하고 로그인하세요.')
     throw Error(bin + ' 연동을 확인하세요. 원격 저장소, 인증 상태와 접근 권한을 확인하세요.')
@@ -38,19 +36,29 @@ async function hosting(cwd, d) {
 }
 module.exports = { command, hosting }
 module.exports.publish = async function (cwd, d) {
-  if (!['github', 'gitlab'].includes(d.provider) || !['comment', 'review', 'issue'].includes(d.kind))
+  if (
+    !['github', 'gitlab'].includes(d.provider) ||
+    !['approve', 'closeIssue', 'reopenIssue', 'comment', 'review', 'issue'].includes(d.kind)
+  )
     throw Error('지원하지 않는 연동')
   const gh = d.provider === 'github',
     bin = gh ? 'gh' : 'glab',
     args = [d.kind === 'issue' ? 'issue' : gh ? 'pr' : 'mr']
-  if (!d.body?.trim()) throw Error('본문을 입력하세요.')
-  if (d.kind === 'comment') {
-    if (!/^[1-9]\d*$/.test(d.number)) throw Error('리뷰 번호를 확인하세요.')
-    args.push(gh ? 'comment' : 'note', String(d.number), gh ? '--body' : '--message', d.body)
+  if (['approve', 'closeIssue', 'reopenIssue'].includes(d.kind)) {
+    if (!/^[1-9]\d*$/.test(d.number)) throw Error('번호를 확인하세요.')
+    if (d.kind === 'approve')
+      args.push(...(gh ? ['review', String(d.number), '--approve'] : ['approve', String(d.number)]))
+    else args.splice(0, 1, 'issue', d.kind === 'closeIssue' ? 'close' : 'reopen', String(d.number))
   } else {
-    args.push('create', '--title', d.title, gh ? '--body' : '--description', d.body)
-    if (d.kind === 'review') args.push(gh ? '--base' : '--target-branch', d.base)
-    if (!gh) args.push('--yes')
+    if (!d.body?.trim()) throw Error('본문을 입력하세요.')
+    if (d.kind === 'comment') {
+      if (!/^[1-9]\d*$/.test(d.number)) throw Error('리뷰 번호를 확인하세요.')
+      args.push(gh ? 'comment' : 'note', String(d.number), gh ? '--body' : '--message', d.body)
+    } else {
+      args.push('create', '--title', d.title, gh ? '--body' : '--description', d.body)
+      if (d.kind === 'review') args.push(gh ? '--base' : '--target-branch', d.base)
+      if (!gh) args.push('--yes')
+    }
   }
   try {
     const { stdout } = await execute(bin, args, {

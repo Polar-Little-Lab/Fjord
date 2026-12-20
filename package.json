@@ -1,6 +1,6 @@
 {
   "name": "fjord-git",
-  "version": "0.2.0",
+  "version": "0.3.0-rc.1",
   "private": true,
   "main": "desktop.cjs",
   "scripts": {
@@ -30,7 +30,9 @@
       "target": "AppImage"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "hardenedRuntime": true,
+      "notarize": false
     },
     "win": {
       "target": "nsis"
@@ -40,7 +42,8 @@
       "node_modules/node-pty/**"
     ],
     "npmRebuild": false,
-    "afterPack": "scripts/pty-permissions.cjs"
+    "afterPack": "scripts/pty-permissions.cjs",
+    "artifactName": "Fjord-${version}-${os}-${arch}.${ext}"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
@@ -50,5 +53,6 @@
     "node-pty": "1.1.0"
   },
   "description": "Fjord cross-platform Git client",
-  "author": "Polar Little Lab"
+  "author": "Polar Little Lab",
+  "homepage": "https://github.com/Polar-Little-Lab/Fjord"
 }

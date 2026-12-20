@@ -359,7 +359,7 @@ function graph() {
     esc(query) +
     '">' +
     btn('allSearch', 'History', '전체 이력') +
-    btn('compact', 'SlidersHorizontal') +
+    btn('columnMenu', 'SlidersHorizontal') +
     '</div><div id="scroll"></div>'
   $('#search').oninput = (e) => {
     query = e.target.value
@@ -370,8 +370,7 @@ function graph() {
 function rows() {
   const box = $('#scroll'),
     q = query.toLowerCase()
-  const lanes = layout(s.log),
-    width = Math.max(70, ...lanes.map((l) => l.width * 17 + 20))
+  const ancestry = new Map()
   const refs = new Map(),
     hidden = new Set(viewState.hidden),
     solo = viewState.solo
@@ -395,7 +394,14 @@ function rows() {
     if ((solo && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
-  const matches = s.log.map((c, j) => [c, j]).filter(([c]) => all.has(c.id))
+  const visible = q || solo || hidden.size ? projected(s.log, all) : s.log
+  const lanes = layout(visible),
+    width = Math.max(70, ...lanes.map((l) => l.width * 17 + 20))
+  const matches = visible.map((c, j) => [c, j])
+  for (const c of visible) {
+    const label = refs.get(c.id)?.find((r) => r.type === 'heads')?.name || ancestry.get(c.id)
+    if (label && c.parents[0] && !ancestry.has(c.parents[0])) ancestry.set(c.parents[0], label)
+  }
   const x = (i) => 14 + i * 17,
     color = (i) => colors[i % colors.length]
   const compact = document.body.classList.contains('compact')
@@ -420,33 +426,30 @@ function rows() {
     const l = lanes[j],
       col = color(l.color),
       labels = refs.get(c.id) || []
-    const lines =
-      q || solo || hidden.size
-        ? ''
-        : l.edges
-            .map(
-              ([a, b, k, y, z]) =>
-                '<path d="M' +
-                x(a) +
-                ' ' +
-                y +
-                ' C' +
-                x(a) +
-                ' ' +
-                (y + z) / 2 +
-                ' ' +
-                x(b) +
-                ' ' +
-                (y + z) / 2 +
-                ' ' +
-                x(b) +
-                ' ' +
-                z +
-                '" fill="none" stroke="' +
-                color(k) +
-                '" stroke-width="2.4"/>',
-            )
-            .join('')
+    const lines = l.edges
+      .map(
+        ([a, b, k, y, z]) =>
+          '<path d="M' +
+          x(a) +
+          ' ' +
+          y +
+          ' C' +
+          x(a) +
+          ' ' +
+          (y + z) / 2 +
+          ' ' +
+          x(b) +
+          ' ' +
+          (y + z) / 2 +
+          ' ' +
+          x(b) +
+          ' ' +
+          z +
+          '" fill="none" stroke="' +
+          color(k) +
+          '" stroke-width="2.4"/>',
+      )
+      .join('')
     const svg =
       '<svg width="' +
       width +
@@ -483,7 +486,7 @@ function rows() {
       '" title="' +
       esc(c.title) +
       '"><span class="refs">' +
-      pills +
+      (pills || (ancestry.has(c.id) ? '<span class="ghost">' + esc(ancestry.get(c.id)) + '</span>' : '')) +
       '</span>' +
       svg +
       '<span class="ell">' +
@@ -587,9 +590,15 @@ function right() {
             '" title="' +
             esc(f.name) +
             '"><span class="' +
-            (f.conflict ? 'del' : f.x === '?' ? 'add' : 'mod') +
+            (f.conflict
+              ? 'del'
+              : f.x === '?' || f.x === 'A'
+                ? 'new'
+                : (cached ? f.x : f.y) === 'D'
+                  ? 'del'
+                  : 'mod') +
             '">' +
-            (f.conflict ? '!' : esc(cached ? f.x : f.y)) +
+            (f.conflict ? '!' : esc(f.x === '?' ? '+' : cached ? f.x : f.y)) +
             '</span><span class="ell">' +
             esc(f.name) +
             '</span></button>' +
@@ -611,8 +620,10 @@ function right() {
       : '') +
     group(false) +
     group(true) +
-    '<div class="editor"><textarea id="message" placeholder="커밋 메시지">' +
-    esc(draft[s.root]) +
+    '<div class="editor"><input id="message" aria-label="커밋 요약" placeholder="요약" value="' +
+    esc((draft[s.root] || '').split('\n')[0]) +
+    '"><textarea id="description" placeholder="상세 설명" aria-label="커밋 상세 설명">' +
+    esc((draft[s.root] || '').replace(/^[^\n]*\n?\n?/, '')) +
     '</textarea><div class="flex"><label><input type="checkbox" id="amend"> 마지막 커밋 수정</label>' +
     grow +
     btn('coauthor', 'User', '공동 작성자') +
@@ -622,7 +633,7 @@ function right() {
     btn('commitPush', 'ArrowUpFromLine') +
     '</div>' +
     '</div>'
-  $('#message').oninput = (e) => (draft[s.root] = e.target.value)
+  $('#description').oninput = $('#message').oninput = () => (draft[s.root] = commitText())
 }
 async function choose(id) {
   const ticket = ++serial
@@ -1018,19 +1029,42 @@ async function act(a, v = '', x, y) {
         ['email', '이메일'],
       ],
       (d) => {
-        draft[s.root] = $('#message').value += '\n\nCo-authored-by: ' + d.name + ' <' + d.email + '>'
+        $('#description').value +=
+          ($('#description').value ? '\n\n' : '') + 'Co-authored-by: ' + d.name + ' <' + d.email + '>'
+        draft[s.root] = commitText()
       },
     )
   if (a === 'commitPush') {
     if (!confirm('커밋하고 원격에 Push할까요?')) return
-    await change('commit', { value: $('#message').value, amend: $('#amend').checked })
+    await change('commit', { value: commitText(), amend: $('#amend').checked })
     return act('push')
   }
   if (['working', 'cached', 'past'].includes(a)) {
     if (a === 'working' && s.changes.some((f) => f.name === v && f.conflict)) return conflict(v)
-    if (a === 'working' && /\.(png|jpg|jpeg|gif|webp)$/i.test(v)) {
-      const src = await api('image', { name: v })
-      return modal(v, '<img style="max-width:100%" src="' + esc(src) + '">', true)
+    if (/\.(png|jpg|jpeg|gif|webp)$/i.test(v)) {
+      const pair = await api('image', { name: v, mode: a, id: selected })
+      const sides =
+        a === 'past'
+          ? ['부모 커밋', '선택 커밋']
+          : a === 'cached'
+            ? ['HEAD', '스테이징']
+            : ['스테이징', '작업 폴더']
+      return modal(
+        v,
+        '<div class="images">' +
+          pair
+            .map(
+              (src, i) =>
+                '<div><h3>' +
+                sides[i] +
+                '</h3>' +
+                (src ? '<img src="' + esc(src) + '">' : '해당 버전 없음') +
+                '</div>',
+            )
+            .join('') +
+          '</div>',
+        true,
+      )
     }
     currentFile = v
     staged = a === 'cached'
@@ -1072,7 +1106,7 @@ async function act(a, v = '', x, y) {
   if (a === 'commit')
     return change(
       'commit',
-      { value: $('#message').value, amend: $('#amend').checked },
+      { value: commitText(), amend: $('#amend').checked },
       $('#amend').checked ? '마지막 커밋을 교체할까요?' : null,
     )
   if (['fetch', 'push'].includes(a)) {
@@ -1329,7 +1363,10 @@ async function hostingView(kind, number) {
                 esc(r.title) +
                 '</h3>' +
                 btn('copy', 'Copy', '링크 복사', r.url) +
-                (kind === 'reviews' ? btn('comment', 'FileText', '댓글', r.id) : '') +
+                (kind === 'reviews'
+                  ? btn('comment', 'FileText', '댓글', r.id) + btn('approve', 'Check', '승인', r.id)
+                  : btn('closeIssue', 'X', '이슈 닫기', r.id) +
+                    btn('reopenIssue', 'Undo', '다시 열기', r.id)) +
                 '<p style="white-space:pre-wrap">' +
                 esc(r.body) +
                 '</p></div>'

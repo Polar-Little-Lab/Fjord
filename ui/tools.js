@@ -147,6 +147,7 @@ async function conflict(name) {
   const update = () => {
     $('#remaining').textContent = '남은 충돌 표시 ' + (out.value.match(/^<{7,}/gm) || []).length + '개'
   }
+  bindBlocks(out)
   out.oninput = update
   update()
   $('#original').onclick = () => {
@@ -190,6 +191,8 @@ function settings() {
     ['compact', '그래프 열 간소화'],
     ['integrations', '외부 서비스 연동'],
     ['profiles', '프로필 관리'],
+    ['shellOptions', '터미널 셸 선택'],
+    ['version', 'Fjord 버전 정보'],
     ['diagnostics', '시스템 정보'],
     ['keys', '키보드 단축키'],
     ...(s
@@ -332,7 +335,9 @@ const extra = {
   backups: async () =>
     options(
       '세션 복구본 · 별도 파일로 저장',
-      (await api('backups')).map((b) => ['recoverFile', b.name + ' · ' + b.id.slice(0, 6), b.id]),
+      (await api('backups'))
+        .map((b) => ['recoverFile', b.name + ' · ' + new Date(b.time).toLocaleString(), b.id])
+        .concat([['clearBackups', '이 저장소 복구본 모두 삭제']]),
     ),
   recoverFile: (id) => change('recoverFile', { id }),
   patches: () =>
@@ -360,6 +365,7 @@ const extra = {
       ['flowStart', '릴리스 시작', 'release'],
       ['flowStart', '긴급 수정 시작', 'hotfix'],
       ['flowFinish', '현재 브랜치 병합'],
+      ...(/^(release|hotfix)\//.test(s.branch) ? [['releaseFlow', '병합 · 태그 · 역병합']] : []),
     ]),
   flowStart: (mode) =>
     ask(
@@ -547,6 +553,7 @@ function columns() {
     o.map((n, i) => '.row>*:nth-child(' + (n + 1) + '){order:' + (i + 1) + '}').join('') +
     '}'
   document.head.append(style)
+  if (typeof applyWidths === 'function') applyWidths()
 }
 function onDraw() {
   savePref('tabs', tabs)
@@ -696,7 +703,7 @@ document.addEventListener(
     if (mod && k === 'enter' && e.shiftKey && $('#message') && s) {
       e.stopImmediatePropagation()
       e.preventDefault()
-      const message = $('#message').value
+      const message = commitText()
       if (message.trim() && confirm('모든 파일을 스테이징하고 커밋할까요?'))
         change('stage', { all: true })
           .then(() => change('commit', { value: message }))
