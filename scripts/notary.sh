@@ -7,7 +7,7 @@ codesign --verify --deep --strict --verbose=2 "$app"
 signature=$(codesign -dvv "$app" 2>&1)
 grep -q '^Authority=Developer ID Application:' <<< "$signature"
 grep -q '^TeamIdentifier=C8M4M8XFV4$' <<< "$signature"
-lipo -verify_arch "${ARCH/x64/x86_64}" "$app/Contents/MacOS/Fjord"
+lipo "$app/Contents/MacOS/Fjord" -verify_arch "${ARCH/x64/x86_64}"
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 key="$temp/AuthKey_$APPLE_API_KEY_ID.p8"

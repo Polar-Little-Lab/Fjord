@@ -91,6 +91,14 @@ async function test() {
     await action('commitRow').waitFor()
     await page.evaluate(() => document.fonts.ready)
     await shot('workspace')
+    await page.fill('#message', 'RC1 smoke')
+    await page.fill('#description', '본문 확인')
+    await page.locator('[data-col="3"]').click({ button: 'right' })
+    await page.locator('[data-a=toggleColumn][data-v="3"]').click()
+    assert.equal(await page.locator('[data-col="3"]').isVisible(), false)
+    await page.locator('[data-col="2"]').click({ button: 'right' })
+    await click('resetColumns')
+    await page.locator('[data-col="3"]').waitFor()
     assert.equal(
       await page.locator('summary').evaluateAll((a) => a.every((e) => e.scrollHeight <= e.clientHeight + 1)),
       true,
@@ -99,6 +107,12 @@ async function test() {
     await action('compare').waitFor()
     await shot('detail')
     await click('wip')
+    assert.equal(await page.inputValue('#message'), 'RC1 smoke')
+    assert.equal(await page.inputValue('#description'), '본문 확인')
+    await click('commit')
+    await page.waitForFunction(() => document.querySelector('#message')?.value === '')
+    assert.equal((await g('log', '-1', '--format=%B')).trim(), 'RC1 smoke\n\n본문 확인')
+    console.log('PASS hide/reset columns, commit draft and contents')
     await click('working')
     await action('hunk').waitFor()
     await click('split')
