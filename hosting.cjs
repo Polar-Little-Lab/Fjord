@@ -21,3 +21,20 @@ async function hosting(cwd,d){
  }
 }
 module.exports={command,hosting}
+module.exports.publish=async function(cwd,d){
+ if(!['github','gitlab'].includes(d.provider)||!['comment','review','issue'].includes(d.kind))throw Error('지원하지 않는 연동')
+ const gh=d.provider==='github',bin=gh?'gh':'glab',args=[d.kind==='issue'?'issue':gh?'pr':'mr']
+ if(!d.body?.trim())throw Error('본문을 입력하세요.')
+ if(d.kind==='comment'){
+  if(!/^[1-9]\d*$/.test(d.number))throw Error('리뷰 번호를 확인하세요.')
+  args.push(gh?'comment':'note',String(d.number),gh?'--body':'--message',d.body)
+ }else{
+  args.push('create','--title',d.title,gh?'--body':'--description',d.body)
+  if(d.kind==='review')args.push(gh?'--base':'--target-branch',d.base)
+  if(!gh)args.push('--yes')
+ }
+ try{
+  const {stdout}=await execute(bin,args,{cwd,timeout:45000,windowsHide:true,env:{...process.env,GH_PROMPT_DISABLED:'1',GIT_TERMINAL_PROMPT:'0'}})
+  return stdout||'게시 요청 완료'
+ }catch{throw Error('게시 결과를 확인할 수 없습니다. 서비스에서 중복 여부와 로그인 상태를 확인하세요.')}
+}

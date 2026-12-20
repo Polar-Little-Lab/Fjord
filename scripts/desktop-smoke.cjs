@@ -1,0 +1,27 @@
+const {_electron}=require('playwright-core')
+const {mkdtemp,rm}=require('node:fs/promises'),{tmpdir}=require('node:os'),path=require('node:path')
+const {git}=require('../engine.cjs')
+async function run(){
+ const root=await mkdtemp(path.join(tmpdir(),'fjord-desktop-'))
+ await git(root,['init','-b','main'])
+ const headless=process.platform==='linux'&&!process.env.DISPLAY
+ const app=await _electron.launch({executablePath:process.env.FJORD_BINARY||require('electron'),args:[...(headless?['--ozone-platform=headless','--headless','--disable-gpu','--no-sandbox']:[]),...(process.env.FJORD_BINARY?[]:['.'])],timeout:18000})
+ try{
+  const page=await app.firstWindow()
+  page.setDefaultTimeout(6000)
+  page.on('pageerror',e=>console.error('UI',e.message))
+  await page.locator('[data-a=new]').last().click()
+  await page.fill('dialog [name=root]',root)
+  await page.click('dialog .primary')
+  await page.waitForSelector('#scroll')
+  console.log('PASS Electron opened repository')
+  await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1})})
+  await page.click('[data-a=terminal]')
+  await page.waitForSelector('[data-a=termTab]')
+  await page.keyboard.type('echo FJORD_OK')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>[...document.querySelectorAll('.xterm-rows>div')].some(el=>el.textContent.trim()==='FJORD_OK'))
+  console.log('PASS interactive terminal')
+ }finally{await app.close();await rm(root,{recursive:true,force:true})}
+}
+run().catch(err=>{console.error(err);process.exitCode=1})

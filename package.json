@@ -1,6 +1,52 @@
 {
- "name":"fjord-git","version":"0.1.0","private":true,"main":"desktop.cjs",
- "scripts":{"start":"node server.cjs","desktop":"electron .","test":"node --test","dist":"electron-builder"},
- "devDependencies":{"electron":"45.3.1","electron-builder":"26.18.0"},
- "build":{"appId":"dev.polarlab.fjord","productName":"Fjord","files":["*.cjs","ui/**","LICENSE-lucide"],"linux":{"target":"AppImage"},"mac":{"target":"dmg"},"win":{"target":"nsis"}}
+  "name": "fjord-git",
+  "version": "0.2.0",
+  "private": true,
+  "main": "desktop.cjs",
+  "scripts": {
+    "start": "node server.cjs",
+    "desktop": "install-electron && electron .",
+    "test": "node --test",
+    "dist": "electron-builder",
+    "test:ui": "node scripts/verify-ui.cjs",
+    "test:desktop": "node scripts/desktop-smoke.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.3.1",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.58.2"
+  },
+  "build": {
+    "appId": "dev.polarlab.fjord",
+    "productName": "Fjord",
+    "files": [
+      "*.cjs",
+      "ui/**",
+      "LICENSE-lucide",
+      "*.md"
+    ],
+    "linux": {
+      "target": "AppImage"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "asarUnpack": [
+      "sequence.cjs",
+      "node_modules/node-pty/**"
+    ],
+    "npmRebuild": false
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "diff": "8.0.3",
+    "highlight.js": "11.11.1",
+    "node-pty": "1.1.0"
+  },
+  "description": "Fjord cross-platform Git client",
+  "author": "Polar Little Lab"
 }

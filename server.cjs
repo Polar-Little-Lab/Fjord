@@ -6,13 +6,18 @@ function start(pick){
  let origin
  const server=http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   const json=data=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(data))}
   try{
    if(req.headers.host!==origin.slice(7))throw Error('Host')
    if(req.method==='GET'){
     const name=req.url==='/'?'index.html':req.url.slice(1)
     if(!/^[a-z]+\.(html|css|js)$/.test(name))return res.writeHead(404).end()
+    const vendor={'xterm.js':'@xterm/xterm/lib/xterm.js','xterm.css':'@xterm/xterm/css/xterm.css','fit.js':'@xterm/addon-fit/lib/addon-fit.js'}
+    if(Object.hasOwn(vendor,name)){
+     res.setHeader('Content-Type',name.endsWith('css')?'text/css':'text/javascript')
+     return res.end(await fs.readFile(path.join(__dirname,'node_modules',vendor[name])).catch(()=>''))
+    }
     const content=await fs.readFile(path.join(__dirname,'ui',name),'utf8')
     res.setHeader('Content-Type',({'html':'text/html',js:'text/javascript',css:'text/css'})[name.split('.')[1]]+'; charset=utf-8')
     return res.end(content.replace('__TOKEN__',key).replace('__NATIVE__',pick?'yes':'no'))
@@ -26,7 +31,7 @@ function start(pick){
     if(!path.isAbsolute(d.root))throw Error('폴더의 절대 경로를 입력하세요.')
     if(d.op==='clone'){
      if(!/^(https:\/\/|ssh:\/\/|git@|\/|[A-Za-z]:[\\/])/.test(d.value))throw Error('URL을 확인하세요.')
-     await git(undefined,['clone','--',d.value,d.root])
+     await git(undefined,['clone',...(Number.isSafeInteger(d.depth)&&d.depth>0?['--depth',String(d.depth)]:[]),'--',d.value,d.root])
     }
     if(d.op==='init')await git(undefined,['init','-b','main','--',d.root])
     const root=(await git(d.root,['rev-parse','--show-toplevel'])).trimEnd()
@@ -39,7 +44,7 @@ function start(pick){
    try{json({result:await run(d.root,d)})}finally{if(write)busy.delete(d.root)}
   }catch(e){res.statusCode=400;json({error:e.message})}
  })
- return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>{origin='http://127.0.0.1:'+server.address().port;resolve({server,origin})}))
+ return new Promise(resolve=>server.listen(0,'127.0.0.1',()=>{origin='http://127.0.0.1:'+server.address().port;resolve({server,origin,opened:root=>roots.has(root)})}))
 }
 if(require.main===module)start().then(({origin})=>console.log(origin))
 module.exports={start}

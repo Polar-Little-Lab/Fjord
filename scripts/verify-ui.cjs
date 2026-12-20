@@ -1,0 +1,68 @@
+const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
+const {git}=require('../engine.cjs'),{start}=require('../server.cjs')
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
+async function test(){
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'fjord-ui-'))
+ const repo=path.join(dir,'Northwind')
+ const {server,origin}=await start()
+ let browser
+ try{
+  await git(dir,['init','-b','main',repo])
+  const g=(...a)=>git(repo,a),write=(n,t)=>fs.writeFile(path.join(repo,n),t)
+  await g('config','user.name','Polar');await g('config','user.email','polar@example.com')
+  const subject=['Initialize workspace','Configure the release workflow','Add repository picker','Restore open tabs','Introduce keyboard shortcuts','Update color tokens','Cache branch references','Show line history','Polish file comparisons','Add navigation commands','Save panel dimensions','Add Korean translations','Improve loading feedback','Update the changelog','Fix commit selection','Add command palette','Handle conflict markers','Use new editor layout','Add terminal sessions','Update workspace settings','Refresh repository views']
+  for(const [i,msg] of subject.entries()){
+   if(i===4)await g('switch','-c','feature/history')
+   if(i===8)await g('switch','main')
+   if(i===11)await g('merge','--no-ff','feature/history','-m','Merge feature/history into main')
+   if(i===12)await g('tag','v0.1.0')
+   if(i===14)await g('switch','-c','feature/editor')
+   if(i===18)await g('switch','main')
+   const file=i===0?'app.js':'change-'+i+'.md'
+   await write(file,i===0?'const panel = "graph"\n':msg+'\n')
+   await g('add','.');await g('commit','--author='+['Polar','Mina','Evan','Robin'][i%4]+' <user@example.com>','-m',msg)
+  }
+  await g('merge','--no-ff','feature/editor','-m','Merge feature/editor into main')
+  await g('branch','release/0.2','HEAD~2');await g('update-ref','refs/remotes/origin/main','HEAD~1')
+  await write('README.md','# Northwind\n');await g('add','README.md')
+  await write('app.js','const panel = "history"\n');await write('settings.json','{}\n')
+  browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true,args:['--disable-gpu']})
+  const page=await browser.newPage({viewport:{width:1480,height:900}})
+  page.setDefaultTimeout(5500)
+  const errors=[]
+  page.on('pageerror',e=>{errors.push(String(e));console.error(e)})
+  const action=a=>page.locator('[data-a="'+a+'"]').first(),click=a=>action(a).click()
+  const shot=async n=>{if(process.env.SHOTS){await fs.mkdir(process.env.SHOTS,{recursive:true});await page.mouse.move(1,1);await page.screenshot({path:path.join(process.env.SHOTS,n+'.png')})}}
+  await page.goto(origin)
+  await click('new');await page.fill('dialog [name=root]',repo);await page.click('dialog .primary')
+  await action('commitRow').waitFor()
+  await page.evaluate(()=>document.fonts.ready)
+  await shot('workspace')
+  assert.equal(await page.locator('summary').evaluateAll(a=>a.every(e=>e.scrollHeight<=e.clientHeight+1)),true)
+  await click('commitRow');await action('compare').waitFor();await shot('detail')
+  await click('wip');await click('working');await action('hunk').waitFor()
+  await click('split');await page.waitForSelector('.split');await shot('diff');await click('split')
+  await click('annotateDiff');await page.waitForSelector('.wordChange')
+  await click('back')
+  await action('ref').click({button:'right'});await page.waitForSelector('#menu [data-a=predict]');await page.keyboard.press('Escape')
+  await click('settings');await page.waitForSelector('#findOption');await page.keyboard.press('Escape')
+  await click('files');await page.waitForSelector('[data-a=edit]');await page.keyboard.press('Escape')
+  await page.setViewportSize({width:1080,height:720});await shot('compact')
+  await page.setViewportSize({width:1480,height:900})
+  await g('reset','--hard','HEAD');await g('switch','-c','fix/navigation')
+  await write('app.js','const panel = "incoming"\n');await g('commit','-am','Incoming changes')
+  await g('switch','main');await write('app.js','const panel = "local"\n');await g('commit','-am','Local changes')
+  await git(repo,['merge','fix/navigation'],'',[1])
+  await click('refresh')
+  await action('continue').waitFor()
+  await page.locator('[data-a=working][data-v="app.js"]').click()
+  await page.waitForSelector('.tri textarea');await shot('conflict')
+  await page.locator('.take').last().click();await page.click('#resolve')
+  await page.locator('[data-a=cached][data-v="app.js"]').waitFor()
+  assert.equal(await g('show',':app.js'),'const panel = "incoming"\n')
+  assert.deepEqual(errors,[]);console.log('PASS workspace, commit, WIP, diff, highlight, context, settings, files, conflict')
+ }finally{
+  await browser?.close();server.close();await fs.rm(dir,{recursive:true,force:true})
+ }
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

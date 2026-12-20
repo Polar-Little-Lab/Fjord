@@ -2,6 +2,7 @@
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)]
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const icon=(k,size=16)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(glyphs[k]||glyphs.CircleDot)+'</svg>'
+let marked=new Set(),viewState={hidden:[],solo:''}
 const colors=['#5ecdc6','#c18bf8','#ecae63','#6caaff','#fb849b','#abda71']
 const btn=(a,k,t='',v='',cls='')=>'<button type="button" class="'+cls+'" data-a="'+a+'" data-v="'+esc(v)+'" title="'+esc(t||a)+'">'+(k?icon(k):'')+(t?'<span class="ell">'+esc(t)+'</span>':'')+'</button>'
 const grow='<span class="grow"></span>',sep='<i class="sep"></i>'
@@ -26,22 +27,24 @@ function form(title,fields,submit='확인'){
  })
 }
 async function openRoot(op='open',root){
- const d=root?{root}:await form(({open:'저장소 열기',init:'새 저장소',clone:'저장소 복제'})[op],[...(op==='clone'?[['value','원격 URL']]:[]),['root','폴더의 절대 경로']])
+ const d=root?{root}:await form(({open:'저장소 열기',init:'새 저장소',clone:'저장소 복제'})[op],[...(op==='clone'?[['value','원격 URL'],['depth','이력 깊이 · 0은 전체',0,'number']]:[]),['root','폴더의 절대 경로']])
  if(!d)return
+ if(d.depth)d.depth=Number(d.depth)
  const ticket=++serial
  const r=await api(op,d)
  if(ticket!==serial)return
- s=r;query=filter=selected='';limit=400;viewer=currentFile=details=null
+ marked.clear();viewState={hidden:[],solo:''};s=r;query=filter=selected='';limit=400;viewer=currentFile=details=null
  tabs=[...new Set([...tabs,r.root])]
  recents=[r.root,...recents.filter(x=>x!==r.root)].slice(0,12)
  localStorage.fjordRecent=JSON.stringify(recents)
+ if(!draft[r.root]){const tpl=await api('template').catch(()=>'');if(ticket!==serial)return;draft[r.root]=tpl.trimEnd()}
  render()
 }
 async function refresh(){
  if(!s)return
  const ticket=++serial,r=await api('state',{limit})
  if(ticket!==serial)return
- s=r;viewer=details=currentFile=null;selected='';render()
+ marked.clear();s=r;viewer=details=currentFile=null;selected='';render()
 }
 async function change(op,data={},prompt){
  if(waiting||!s)return
@@ -58,47 +61,79 @@ function render(){
  document.body.classList.toggle('home',!s)
  document.title=(s?s.name+' · ':'')+'Fjord'
  $('#tabs').innerHTML=btn('home','GitFork','Fjord','','brand')+tabs.map(t=>'<div class="tab '+(s?.root===t?'current':'')+'">'+btn('open','FolderGit2',t.split(/[\\/]/).pop(),t)+btn('close','X','',t)+'</div>').join('')+btn('new','Plus')+grow+btn('settings','Settings')
+ if(typeof onDraw==='function')onDraw()
  if(!s){
   center.innerHTML='<div class="start"><div class="hot">'+icon('GitFork',46)+'</div><h2>저장소에서 시작하기</h2><div class="choices">'+btn('new','FolderOpen','저장소 열기')+btn('clone','Cloud','원격 복제')+btn('init','FolderPlus','새 저장소')+'</div><p class="dim">최근 저장소</p>'+recents.map(r=>'<div>'+btn('open','FolderGit2',r,r)+'</div>').join('')+'</div>'
   $('footer').textContent='Fjord   /   Git';return
  }
  const tool=(a,k,t)=>btn(a,k,t,'','tool')
- $('nav').innerHTML=btn('branches','GitBranch',s.branch)+sep+grow+tool('undo','Undo2','Undo')+tool('redo','Redo2','Redo')+tool('refresh','RefreshCw','새로 고침')+sep+tool('fetch','Cloud','Fetch')+tool('pull','ArrowDownToLine','Pull')+tool('push','ArrowUpFromLine','Push')+sep+tool('branch','GitBranch','Branch')+tool('stash','Archive','Stash')+tool('pop','ArchiveRestore','Pop')+grow+btn('palette','Command')+btn('search','Search')+btn('settings','Settings')
+ $('nav').innerHTML=btn('workspaces','LayoutGrid')+btn('pickTab','FolderGit2',s.name)+btn('branches','GitBranch',s.branch)+sep+grow+tool('undo','Undo2','Undo')+tool('redo','Redo2','Redo')+sep+tool('pull','ArrowDownToLine','Pull ⌄')+tool('push','ArrowUpFromLine','Push')+sep+tool('branch','GitBranch','Branch')+tool('stash','Archive','Stash')+tool('pop','ArchiveRestore','Pop')+grow+btn('refresh','RefreshCw')+btn('terminal','SquareTerminal')+btn('palette','Command')+btn('search','Search')+btn('settings','Settings')
  $('footer').innerHTML=btn('left','PanelLeft')+icon('GitBranch',13)+esc(s.upstream)+sep+icon('FilePen',13)+' '+s.changes.length+grow+'<span class="ell">'+esc(s.root)+'</span>'+sep+esc(s.head.slice(0,8))+btn('right','PanelRight')
- sidebar();graph();right()
+ sidebar();graph();right();if(typeof onDraw==='function')onDraw()
 }
 function sidebar(){
  const side=$('aside'),closed=$$('aside details:not([open])').map(e=>e.dataset.key)
  const group=(title,k,rows,add)=>'<details data-key="'+title+'" '+(closed.includes(title)?'':'open')+'><summary>'+icon(k,14)+title+grow+'<small>'+rows.length+'</small>'+(add?btn(add,'Plus'):'')+'</summary>'+rows.join('')+'</details>'
  const refs=(type,k)=>s.refs.filter(r=>r.type===type).map(r=>btn('ref',k,r.name,r.type+'/'+r.name,r.type==='heads'&&s.branch===r.name?'hot active':''))
- side.innerHTML='<div class="bar">'+icon('ListFilter')+'<input id="filter" placeholder="참조 필터" value="'+esc(filter)+'"></div>'+group('로컬','GitBranch',refs('heads','GitBranch'),'branch')+group('원격','Cloud',refs('remotes','Cloud').concat(s.remotes.map(n=>btn('fetch','RefreshCw',n))),'remote')+group('협업','GitPullRequest',[btn('reviews','GitPullRequest','Pull Requests'),btn('issues','CircleDot','이슈')])+group('태그','Tag',refs('tags','Tag'),'tag')+group('스태시','Archive',s.stash.map(([id,msg])=>btn('stored','Archive',msg,id)),'stash')+group('워크트리','Layers',s.trees.map(t=>btn('tree','FolderGit2',t.branch||t.path,t.path)),'treeAdd')+group('서브모듈','Boxes',s.modules.map(n=>btn('submodule','Box',n,n)))+group('도구','SlidersHorizontal',[btn('lfs','Boxes','Git LFS'),btn('reflog','History','Reflog'),btn('settings','Settings','설정')])
+ side.innerHTML='<div class="bar">'+icon('ListFilter')+'<input id="filter" placeholder="참조 필터" value="'+esc(filter)+'"></div>'+group('로컬','GitBranch',refs('heads','GitBranch'),'branch')+group('원격','Cloud',refs('remotes','Cloud').concat(s.remotes.map(n=>btn('remoteItem','Cloud',n,n))),'remote')+group('협업','GitPullRequest',[btn('reviews','GitPullRequest','Pull Requests'),btn('issues','CircleDot','이슈')])+group('태그','Tag',refs('tags','Tag'),'tag')+group('스태시','Archive',s.stash.map(([id,msg])=>btn('stored','Archive',msg,id)),'stash')+group('워크트리','Layers',s.trees.map(t=>btn('tree','FolderGit2',t.branch||t.path,t.path)),'treeAdd')+group('서브모듈','Boxes',s.modules.map(n=>btn('submodule','Box',n,n)),'addModule')+group('도구','SlidersHorizontal',[btn('launch','LayoutGrid','Launchpad'),btn('flow','GitBranch','Gitflow'),btn('lfs','Boxes','Git LFS'),btn('files','FileCode2','파일 탐색기'),btn('patches','FileText','패치'),btn('reflog','History','Reflog'),btn('settings','Settings','설정')])
  $('#filter').oninput=e=>{filter=e.target.value;for(const b of $$('details>button'))b.hidden=!b.textContent.toLowerCase().includes(filter.toLowerCase())}
  $('#filter').dispatchEvent(new Event('input'))
 }
 function graph(){
  viewer=null
- center.innerHTML='<div class="bar">'+icon('Search',15)+'<input id="search" placeholder="커밋 메시지, 작성자, SHA 검색" value="'+esc(query)+'">'+btn('compact','SlidersHorizontal')+'</div><div id="scroll"></div>'
+ center.innerHTML='<div class="bar">'+icon('Search',15)+'<input id="search" placeholder="커밋 메시지, 작성자, SHA 검색" value="'+esc(query)+'">'+btn('allSearch','History','전체 이력')+btn('compact','SlidersHorizontal')+'</div><div id="scroll"></div>'
  $('#search').oninput=e=>{query=e.target.value;rows()}
  rows()
 }
 function rows(){
- const box=$('#scroll'),lanes=layout(s.log),width=Math.max(66,Math.max(0,...lanes.map(l=>l.width))*16+16)
- box.style.setProperty('--lanes',width+'px');box.style.setProperty('--ref','120px')
- box.style.setProperty('--minimum',(width+(document.body.classList.contains('compact')?260:508))+'px')
- const refs=new Map()
- for(const r of s.refs){if(!refs.has(r.id))refs.set(r.id,[]);refs.get(r.id).push(r)}
- const x=i=>14+i*16,color=i=>colors[i%colors.length]
- let html='<div class="row cols"><span>브랜치 / 태그</span><span>그래프</span><span>커밋 메시지</span><span>작성자</span><span>날짜</span><span>SHA</span></div>'
- html+='<button data-a="wip" class="row '+(!selected?'selected':'')+'"><span class="refs hot">WIP</span><span class="hot">'+icon('CircleDot',15)+'</span><span class="ell">작업 중인 변경 '+s.changes.length+'</span></button>'
- const q=query.toLowerCase()
- s.log.forEach((c,j)=>{
-  if(q&&![c.author,c.title,c.id].some(v=>v.toLowerCase().includes(q)))return
+ const box=$('#scroll'),q=query.toLowerCase()
+ const lanes=layout(s.log),width=Math.max(70,...lanes.map(l=>l.width*17+20))
+ const refs=new Map(),hidden=new Set(viewState.hidden),solo=viewState.solo
+ const allowed=new Set(),excluded=new Set(),all=new Set()
+ for(const r of s.refs){
+  const key=r.type+'/'+r.name
+  if(hidden.has(key)){excluded.add(r.id);continue}
+  if(!solo||key===solo)allowed.add(r.id)
+  if(!refs.has(r.id))refs.set(r.id,[])
+  refs.get(r.id).push(r)
+ }
+ if(!solo&&!s.refs.some(r=>r.id===s.head))allowed.add(s.head)
+ for(const c of s.log){
+  if(allowed.has(c.id))c.parents.forEach(id=>allowed.add(id))
+  if(excluded.has(c.id))c.parents.forEach(id=>excluded.add(id))
+  if((solo&&!allowed.has(c.id))||(excluded.has(c.id)&&!allowed.has(c.id)))continue
+  if(!q||[c.author,c.title,c.id].some(v=>v.toLowerCase().includes(q)))all.add(c.id)
+ }
+ const matches=s.log.map((c,j)=>[c,j]).filter(([c])=>all.has(c.id))
+ const x=i=>14+i*17,color=i=>colors[i%colors.length]
+ const compact=document.body.classList.contains('compact')
+ box.style.setProperty('--lanes',width+'px');box.style.setProperty('--ref','142px')
+ box.style.setProperty('--minimum',(width+(compact?292:innerWidth<=1250?377:584))+'px')
+ const head='<div class="row cols">'+['브랜치 / 태그','그래프','커밋 메시지','작성자','날짜','SHA'].map((n,i)=>'<span draggable="true" data-col="'+i+'">'+n+'</span>').join('')+'</div>'
+ const wip='<button data-a="wip" class="row '+(!selected?'selected':'')+'"><span class="refs"></span><span class="hot">'+icon('CircleDot',15)+'</span><span class="wip ell">// WIP　'+s.changes.length+'개 변경</span></button>'
+ function row([c,j]){
   const l=lanes[j],col=color(l.color),labels=refs.get(c.id)||[]
-  const lines=q?'':l.edges.map(([a,b,k,y,z])=>'<path d="M'+x(a)+' '+y+' C'+x(a)+' '+(y+z)/2+' '+x(b)+' '+(y+z)/2+' '+x(b)+' '+z+'" fill="none" stroke="'+color(k)+'" stroke-width="2.3"/>').join('')
+  const lines=q||solo||hidden.size?'':l.edges.map(([a,b,k,y,z])=>'<path d="M'+x(a)+' '+y+' C'+x(a)+' '+(y+z)/2+' '+x(b)+' '+(y+z)/2+' '+x(b)+' '+z+'" fill="none" stroke="'+color(k)+'" stroke-width="2.4"/>').join('')
   const svg='<svg width="'+width+'" height="32">'+lines+'<circle cx="'+x(l.i)+'" cy="16" r="'+(c.id===s.head?6:4)+'" stroke="'+col+'" stroke-width="2" fill="'+(c.parents.length>1?'#20242e':col)+'"/></svg>'
-  html+='<button class="row '+(selected===c.id?'selected':'')+'" data-a="commitRow" data-v="'+c.id+'" title="'+esc(c.title)+'"><span class="refs">'+labels.map(r=>'<span title="'+esc(r.name)+'" class="pill" style="color:'+(r.type==='tags'?'#efbe73':col)+'">'+esc(r.name)+'</span>').join('')+'</span>'+svg+'<span class="ell">'+esc(c.title)+'</span><span class="author"><i class="avatar">'+esc(c.author[0])+'</i><span class="ell">'+esc(c.author)+'</span></span><time>'+new Date(c.time*1000).toISOString().slice(2,10)+'</time><span class="sha">'+c.id.slice(0,7)+'</span></button>'
- })
- box.innerHTML=html+(s.log.length>=limit&&limit<30000?btn('more','ChevronDown','이력 더 보기'):'')
+  const pills=labels.sort((a,b)=>Number(b.name===s.branch)-Number(a.name===s.branch)).map(r=>'<span title="'+esc(r.name)+'" class="pill" style="color:'+(r.type==='tags'?'#efbe73':col)+'">'+esc(r.name)+'</span>').join('')
+  return '<button class="row '+(selected===c.id?'selected':'')+(marked.has(c.id)?' marked':'')+'" data-a="commitRow" data-v="'+c.id+'" title="'+esc(c.title)+'"><span class="refs">'+pills+'</span>'+svg+'<span class="ell">'+esc(c.title)+'</span><span class="author"><i class="avatar">'+esc(c.author[0])+'</i><span class="ell">'+esc(c.author)+'</span></span><time>'+new Date(c.time*1000).toISOString().slice(2,10)+'</time><span class="sha">'+c.id.slice(0,7)+'</span></button>'
+ }
+ if(matches.length<140||!box.addEventListener){
+  box.innerHTML=head+wip+matches.map(row).join('')+more()
+  box.onscroll=null;box.jump=()=>{};return
+ }
+ function more(){return s.log.length>=limit&&limit<30000?btn('more','ChevronDown','이력 더 보기'):''}
+ box.innerHTML=head+wip+'<div id="windowed" style="position:relative;height:'+matches.length*32+'px"></div>'+more()
+ const container=$('#windowed')
+ let last=-1
+ function paint(){
+  const start=Math.max(0,Math.floor(box.scrollTop/32)-12)
+  if(last===start)return
+  last=start
+  container.innerHTML='<div style="position:absolute;top:'+start*32+'px;width:100%">'+matches.slice(start,start+Math.ceil(box.clientHeight/32)+26).map(row).join('')+'</div>'
+ }
+ box.onscroll=paint;box.jump=id=>{const idx=matches.findIndex(([c])=>c.id===id);if(idx>=0){box.scrollTop=idx*32;paint()}}
+ paint()
 }
 function right(){
  if(selected&&details){
@@ -110,7 +145,7 @@ function right(){
   const files=s.changes.filter(f=>cached?![' ','?'].includes(f.x)&&!f.conflict:f.y!==' '||f.conflict)
   return '<div class="group"><div class="bar">'+(cached?'스테이징됨':'변경 파일')+' · '+files.length+grow+btn(cached?'unstageAll':'stageAll',cached?'Minus':'Plus',cached?'전체 해제':'전체 추가')+'</div>'+files.map(f=>'<div class="flex"><button class="file" data-a="'+(cached?'cached':'working')+'" data-v="'+esc(f.name)+'" title="'+esc(f.name)+'"><span class="'+(f.conflict?'del':f.x==='?'?'add':'mod')+'">'+(f.conflict?'!':esc(cached?f.x:f.y))+'</span><span class="ell">'+esc(f.name)+'</span></button>'+btn(cached?'unstage':'stage',cached?'Minus':'Plus','',f.name)+'</div>').join('')+'</div>'
  }
- panel.innerHTML=(s.progress?'<div class="pad mod">'+esc(s.progress)+' 진행 중 '+btn('continue','Check','계속')+btn('abort','X','중단')+'</div>':'')+group(false)+group(true)+'<div class="editor"><textarea id="message" placeholder="커밋 메시지">'+esc(draft[s.root])+'</textarea><label><input type="checkbox" id="amend"> 마지막 커밋 수정</label>'+btn('commit','GitCommitHorizontal','커밋','','primary')+'</div>'
+ panel.innerHTML=(s.progress?'<div class="pad mod">'+esc(s.progress)+' 진행 중 '+btn('continue','Check','계속')+btn('abort','X','중단')+'</div>':'')+group(false)+group(true)+'<div class="editor"><textarea id="message" placeholder="커밋 메시지">'+esc(draft[s.root])+'</textarea><div class="flex"><label><input type="checkbox" id="amend"> 마지막 커밋 수정</label>'+grow+btn('coauthor','User','공동 작성자')+'</div>'+'<div class="flex">'+btn('commit','GitCommitHorizontal','커밋','','primary')+btn('commitPush','ArrowUpFromLine')+'</div>'+'</div>'
  $('#message').oninput=e=>draft[s.root]=e.target.value
 }
 async function choose(id){
@@ -120,6 +155,7 @@ async function choose(id){
  if(ticket!==serial)return
  details=result;selected=id
  if(viewer)graph()
+ if(!$('.row[data-a=commitRow][data-v="'+id+'"]'))$('#scroll').jump?.(id)
  $$('.row[data-a]').forEach(b=>b.classList.toggle('selected',b.dataset.v===id))
  $('.row.selected')?.scrollIntoView({block:'nearest'})
  right()
@@ -129,11 +165,11 @@ async function show(op,data,title){
  if(ticket!==serial)return
  viewer={op,data,source}
  let i=0,line=-1
- center.innerHTML='<div class="bar">'+btn('back','X')+'<span class="ell">'+esc(title)+'</span>'+grow+(['compare','diff'].includes(op)?btn('split','PanelRight','좌우 비교'):'')+btn('copyText','Copy')+'</div><pre>'+source.split('\n').map(l=>{
+ center.innerHTML='<div class="bar">'+btn('back','X')+'<span class="ell">'+esc(title)+'</span>'+grow+(['compare','diff'].includes(op)?btn('prevChange','ChevronDown','이전')+btn('nextChange','ChevronDown','다음')+btn('findDiff','Search')+btn('annotateDiff','FileCode2','강조')+btn('split','PanelRight','좌우 비교'):'')+btn('copyText','Copy')+'</div><pre>'+source.split('\n').map(l=>{
   if(l.startsWith('@@ '))line=-1;else line++
   if(l.startsWith('@@ ')&&op==='diff'&&!data.id&&!data.untracked)return '<span class="hunk">'+esc(l)+grow+btn('hunk',data.cached?'Minus':'Plus',data.cached?'묶음 해제':'묶음 추가',i++)+'</span>'
   const box=i&&/^[+-]/.test(l)?'<input type="checkbox" data-part="'+(i-1)+'" value="'+line+'" title="선택한 줄만 적용">':''
-  return '<span class="line '+(l.startsWith('+')?'add':l.startsWith('-')?'del':'')+'">'+box+esc(l)+'</span>'
+  return '<span class="line '+(l.startsWith('+')?'add':l.startsWith('-')?'del':l.startsWith('@@ ')?'changeAnchor':'')+'">'+box+esc(l)+'</span>'
  }).join('')+'</pre>'
 }
 function popup(items,x=window.innerWidth/2-110,y=100){
@@ -167,7 +203,7 @@ function context(a,v,x,y){
   const t=s.trees.find(t=>t.path===v)
   items=[['open','탭에서 열기',v],['copy','경로 복사',v],t!==s.trees[0]&&[t.locked?'unlock':'lock',t.locked?'잠금 해제':'잠금',v],v!==s.root&&t!==s.trees[0]&&['remove','워크트리 제거',v]]
  }
- if(items.length)popup(items,x,y)
+ items=extendMenu(items,a,v);if(items.length)popup(items,x,y)
 }
 const commands=[['new','저장소 열기'],['clone','저장소 복제'],['init','새 저장소'],['branch','브랜치 생성'],['tag','태그 생성'],['remote','원격 추가'],['fetch','Fetch'],['pull','Pull'],['push','Push'],['treeAdd','워크트리 생성'],['stash','Stash'],['reflog','Reflog'],['lfs','Git LFS'],['settings','설정'],['left','왼쪽 패널'],['right','오른쪽 패널'],['search','커밋 검색'],['wip','작업 폴더']]
 function palette(){
@@ -180,6 +216,7 @@ function palette(){
 }
 async function act(a,v='',x,y){
  if(waiting)return
+ if(typeof extra!=='undefined'&&Object.hasOwn(extra,a)){if(dialog.open)dialog.close();return extra[a](v,x,y)}
  if(a==='cancel'){dialog.close();return}
  if(a==='pick'){const p=await api('pick');if(p)dialog.querySelector('[name=root]').value=p;return}
  if(dialog.open)dialog.close()
@@ -205,7 +242,7 @@ async function act(a,v='',x,y){
  if(a==='setProvider'){localStorage.fjordProvider=v;toast('연동 서비스 · '+v);return}
  if(['reviews','issues','reviewsItem','issuesItem'].includes(a))return hostingView(a.replace('Item',''),v||undefined)
  if(a==='rewrite')return rebasePlan(v)
- if(a==='settings')return popup([['left','왼쪽 패널 표시 전환'],['right','오른쪽 패널 표시 전환'],['compact','그래프 열 간소화'],...(s?[['provider','GitHub / GitLab 선택'],['user.name','저장소 작성자 이름'],['user.email','저장소 이메일'],['commit.gpgsign','커밋 서명 설정']]:[])],x,y)
+ if(a==='legacySettings')return popup([['left','왼쪽 패널 표시 전환'],['right','오른쪽 패널 표시 전환'],['compact','그래프 열 간소화'],...(s?[['provider','GitHub / GitLab 선택'],['user.name','저장소 작성자 이름'],['user.email','저장소 이메일'],['commit.gpgsign','커밋 서명 설정']]:[])],x,y)
  if(['left','right','compact'].includes(a)){
   document.body.classList.toggle(a==='compact'?a:a+'off')
   localStorage.fjordLayout=JSON.stringify([...document.body.classList].filter(k=>k!=='home'))
@@ -217,17 +254,18 @@ async function act(a,v='',x,y){
  if(a==='branches'){document.body.classList.remove('leftoff');$('#filter').focus();return}
  if(a==='search'){if(viewer)graph();$('#search').focus();return}
  if(a==='commitRow'){
+  marked.clear();$$('.marked').forEach(b=>b.classList.remove('marked'))
   currentFile=null
   if(!s.log.some(c=>c.id===v)){
    limit=30000;s=await api('state',{limit})
-   if(!s.log.some(c=>c.id===v))throw Error('현재 표시 범위 밖의 커밋입니다.')
+   if(!s.log.some(c=>c.id===v))s.log.push(await api('inspect',{id:v}))
    graph()
   }
   if(query){query='';graph()}
   document.body.classList.remove('rightoff')
   return choose(v)
  }
- if(a==='wip'){currentFile=null;return choose('')}
+ if(a==='wip'){currentFile=null;marked.clear();return choose('')}
  if(a==='back'){currentFile=null;serial++;return graph()}
  if(a==='ref')return act('commitRow',s.refs.find(r=>r.type+'/'+r.name===v).id)
  if(a==='copy'||a==='copyText'){await navigator.clipboard.writeText(a==='copy'?v:viewer.source);return toast('복사했습니다.')}
@@ -237,8 +275,8 @@ async function act(a,v='',x,y){
  if(a==='recover')return act('branch',v)
  if(a==='tree')return openRoot('open',v)
  if(a==='stored')return context(a,v,x,y)
- if(a==='pull')return popup([['ff-only','Fast-forward only'],['no-rebase','Merge'],['pullRebase','Rebase']],x,y)
- if(a==='lfs')return popup([['ls-files','LFS 파일'],['install','저장소에서 활성화'],['track','추적 패턴 추가'],['lfsPull','LFS Pull']],x,y)
+ if(a==='pull')return popup([['fetch','Fetch All'],['ff-only','Fast-forward only'],['no-rebase','Merge'],['pullRebase','Rebase']],x,y)
+ if(a==='lfs')return popup([['locks','잠금 목록'],['lfsLock','파일 잠금'],['lfsUnlock','파일 잠금 해제'],['ls-files','LFS 파일'],['install','저장소에서 활성화'],['track','추적 패턴 추가'],['lfsPull','LFS Pull']],x,y)
  if(a==='ls-files')return show('lfs',{mode:a},'Git LFS')
  if(a==='install'||a==='lfsPull')return change('lfs',{mode:a==='install'?a:'pull'},'Git LFS 작업을 실행할까요?')
  if(a==='track'){const d=await form('LFS',[['name','추적 패턴']]);if(d)return change('lfs',{mode:a,...d});return}
@@ -246,7 +284,16 @@ async function act(a,v='',x,y){
   const d=await form('저장소 설정',[['value',a,a==='commit.gpgsign'?'true':'']])
   if(d)return change('config',{name:a,...d});return
  }
+ if(a==='coauthor')return ask('공동 작성자',[['name','이름'],['email','이메일']],d=>{draft[s.root]=$('#message').value+='\n\nCo-authored-by: '+d.name+' <'+d.email+'>'})
+ if(a==='commitPush'){
+  if(!confirm('커밋하고 원격에 Push할까요?'))return
+  await change('commit',{value:$('#message').value,amend:$('#amend').checked});return act('push')
+ }
  if(['working','cached','past'].includes(a)){
+  if(a==='working'&&s.changes.some(f=>f.name===v&&f.conflict))return conflict(v)
+  if(a==='working'&&/\.(png|jpg|jpeg|gif|webp)$/i.test(v)){
+   const src=await api('image',{name:v});return modal(v,'<img style="max-width:100%" src="'+esc(src)+'">',true)
+  }
   currentFile=v;staged=a==='cached'
   return show('diff',{name:v,cached:staged,id:a==='past'?selected:'',untracked:a==='working'&&s.changes.find(f=>f.name===v)?.x==='?'},v)
  }
@@ -294,6 +341,7 @@ document.onchange=e=>{
 }
 document.onclick=e=>{
  const b=e.target.closest('[data-a]');menu.hidden=true
+ if(b?.dataset.a==='commitRow'&&(e.ctrlKey||e.metaKey||e.shiftKey)){multiSelect(b.dataset.v,e.shiftKey);return}
  if(!b)return
  e.preventDefault();go(b.dataset.a,b.dataset.v,e.clientX,e.clientY)
 }
@@ -302,6 +350,7 @@ document.oncontextmenu=e=>{
  e.preventDefault();context(b.dataset.a,b.dataset.v,e.clientX,e.clientY)
 }
 document.onkeydown=e=>{
+ if(e.target.closest('#terminalPanel'))return
  if(e.isComposing||e.keyCode===229||dialog.open||waiting)return
  const m=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
  const input=e.target.matches('input,textarea,[contenteditable]')
@@ -344,7 +393,7 @@ async function hostingView(kind,number){
  const result=await api('hosting',{provider,kind,number})
  if(ticket!==serial)return
  viewer={source:result.map(r=>r.url).join('\n')}
- center.innerHTML='<div class="bar">'+btn(number?kind:'back','X')+' '+(provider==='github'?'GitHub':'GitLab')+' · '+(kind==='issues'?'이슈':'코드 리뷰')+grow+btn('provider','Settings','서비스 변경')+'</div><div style="overflow:auto">'+(result.length?result.map(r=>number?'<div class="pad"><h3>'+esc(r.title)+'</h3>'+btn('copy','Copy','링크 복사',r.url)+'<p style="white-space:pre-wrap">'+esc(r.body)+'</p></div>':btn(kind+'Item',kind==='issues'?'CircleDot':'GitPullRequest','#'+r.id+'  '+r.title+'  ·  '+r.author,r.id,'file')).join(''):'<p class="pad dim">열린 항목이 없습니다.</p>')+'</div>'
+ center.innerHTML='<div class="bar">'+btn(number?kind:'back','X')+' '+(provider==='github'?'GitHub':'GitLab')+' · '+(kind==='issues'?'이슈':'코드 리뷰')+grow+btn('provider','Settings','서비스 변경')+'</div><div style="overflow:auto">'+(result.length?result.map(r=>number?'<div class="pad"><h3>'+esc(r.title)+'</h3>'+btn('copy','Copy','링크 복사',r.url)+(kind==='reviews'?btn('comment','FileText','댓글',r.id):'')+'<p style="white-space:pre-wrap">'+esc(r.body)+'</p></div>':btn(kind+'Item',kind==='issues'?'CircleDot':'GitPullRequest','#'+r.id+'  '+r.title+'  ·  '+r.author,r.id,'file')).join(''):'<p class="pad dim">열린 항목이 없습니다.</p>')+'</div>'
 }
 function splitDiff(source){
  const pane=document.createElement('div')

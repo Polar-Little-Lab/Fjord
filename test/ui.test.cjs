@@ -6,7 +6,7 @@ test('home, graph, detail, sidebar and staged view render functions',()=>{
   return elements.get(key)
  }
  const document={body:get('body'),querySelector:get,querySelectorAll:()=>[]}
- const c=vm.createContext({document,localStorage:{},Event})
+ const c=vm.createContext({innerWidth:1440,document,localStorage:{},Event})
  for(const name of ['icons','graph','app'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../ui/'+name+'.js'),'utf8'),c)
  assert.match(get('#center').innerHTML,/저장소 열기/)
  c.repo={root:'/test',branch:'main',refs:[{name:'main',type:'heads',id:'id'}],remotes:[],changes:[{name:'<file>',x:'A',y:' '}],stash:[],trees:[],modules:[],head:'id',log:[{id:'id',parents:[],time:10,title:'<script>',author:'Author'}]}

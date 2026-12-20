@@ -1,0 +1,60 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
+const {git,run,state}=require('../engine.cjs')
+async function setup(t){
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'fjord-check-'))
+ t.after(()=>fs.rm(root,{recursive:true,force:true}))
+ const g=(...a)=>git(root,a),cmd=(op,data)=>run(root,{op,...data})
+ await g('init','-b','main');await g('config','user.email','test@example.org');await g('config','user.name','Fjord')
+ const name='파일.txt'
+ await cmd('create',{name,value:'init\n'});await g('add','.');await g('commit','-m','first')
+ return {root,g,cmd,name}
+}
+test('file edits check old text, patch roundtrip, backup recovery',async t=>{
+ const {cmd,name}=await setup(t)
+ await cmd('save',{name,previous:'init\n',value:'edit\n'})
+ await assert.rejects(cmd('save',{name,previous:'init\n',value:'overwritten'}))
+ const patch=await cmd('patch',{name})
+ await cmd('discard',{name,previous:'edit\n'})
+ assert.equal(await cmd('read',{name}),'init\n')
+ await cmd('patchApply',{value:patch})
+ assert.equal(await cmd('read',{name}),'edit\n')
+ const {id}=(await cmd('backups'))[0]
+ await cmd('recoverFile',{id})
+ assert.equal(await cmd('read',{name:name+'.restored-'+id.slice(0,6)}),'edit\n')
+ await assert.rejects(cmd('create',{name:'../escape',value:'bad'}))
+})
+test('preflight and three-way resolution',async t=>{
+ const {cmd,name,g}=await setup(t)
+ await g('switch','-c','topic')
+ for(const branch of ['topic','main']){
+  await g('switch',branch);await cmd('save',{name,previous:'init\n',value:branch+'\n'});await g('commit','-am',branch)
+ }
+ assert.match(await cmd('predict',{name:'topic'}),/CONFLICT/)
+ await assert.rejects(g('merge','topic'))
+ const versions=await cmd('conflict',{name})
+ assert.equal(versions.base,'init\n');assert.equal(versions.theirs,'topic\n');assert.equal(versions.ours,'main\n')
+ await cmd('resolved',{name,previous:versions.work,value:'final\n'})
+ await cmd('progress',{name:'merge',mode:'continue'})
+ assert.equal(await cmd('read',{name}),'final\n')
+})
+test('stash rename, selective restore, template, profile and search',async t=>{
+ const {cmd,name,g}=await setup(t)
+ await cmd('save',{name,previous:'init\n',value:'modified\n'})
+ await cmd('stash',{value:'before'});await cmd('stashRename',{name:'stash@{0}',value:'renamed'})
+ assert.match(await g('stash','list'),/renamed/)
+ assert.deepEqual(await cmd('stashFiles',{name:'stash@{0}'}),[name])
+ await cmd('stashRestore',{name:'stash@{0}',value:name})
+ assert.equal(await cmd('read',{name}),'modified\n')
+ await cmd('setTemplate',{value:'feat: '});assert.equal(await cmd('template'),'feat: \n')
+ await cmd('identity',{name:'User',value:'user@example.com'})
+ assert.equal((await cmd('fullSearch',{value:'first'})).filter(row=>row[2]==='first').length,1)
+})
+test('flow branch lifecycle keeps source',async t=>{
+ const {cmd,root,g}=await setup(t)
+ await cmd('flowStart',{name:'work',mode:'feature',value:'main'})
+ await g('commit','--allow-empty','-m','topic')
+ await cmd('flowFinish',{name:'feature/work',value:'main'})
+ assert.equal((await state(root)).branch,'main')
+ assert.equal((await state(root)).log[0].parents.length,2)
+})

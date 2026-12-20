@@ -16,3 +16,19 @@ jobs:
           node-version: 24
       - run: git config --global core.autocrlf false
       - run: npm test
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install install-electron
+      - run: CHROME_PATH=$(which google-chrome) SHOTS=shots npm run test:ui
+      - run: npm run test:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fjord-screens
+          path: shots

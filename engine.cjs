@@ -78,9 +78,11 @@ async function run(root,d){
   check(head===d.head,'HEAD가 변경됐습니다.')
   await g('update-ref','refs/fjord/backups/'+Date.now(),head)
   const quote=str=>"'"+str.replaceAll('\\','/').replaceAll("'","'\\''")+"'"
-  const editor=quote(process.execPath)+' '+quote(path.join(__dirname,'sequence.cjs'))
+  const editor=quote(process.execPath)+' '+quote(path.join(__dirname.replace(/app\.asar$/,'app.asar.unpacked'),'sequence.cjs'))
   return git(root,['-c','rebase.autosquash=false','-c','rebase.updateRefs=false','rebase','--interactive','--no-autostash',base],'',[0],{GIT_SEQUENCE_EDITOR:editor,GIT_EDITOR:'true',FJORD_SEQUENCE:JSON.stringify(plan),ELECTRON_RUN_AS_NODE:'1'})
  }
+ case 'publish':return require('./hosting.cjs').publish(root,d)
+ case 'highlight':return require('./highlight.cjs')(d)
  case 'hosting':return require('./hosting.cjs').hosting(root,d)
  case 'state':return state(root,d.limit)
  case 'details':return {body:await g('show','-s','--format=%B',hash(id)),files:split(await g('diff-tree','--root','--no-commit-id','-r','--first-parent','-m','--name-only','-z',id)).filter((v,i,a)=>a.indexOf(v)===i)}
@@ -143,8 +145,8 @@ async function run(root,d){
  case 'tree':check(['add','lock','unlock','remove'].includes(mode));return g('worktree',mode,'--',n,...(mode==='add'?[ref(v)]:[]))
  case 'submodule':return g('submodule','update','--init','--',file(n))
  case 'lfs':check(['ls-files','track','pull','install'].includes(mode));return g('lfs',mode,...(mode==='track'?['--',file(n)]:mode==='install'?['--local']:[]))
- case 'config':check(['user.name','user.email','commit.gpgsign'].includes(n));return g('config','--local',n,v)
- default:throw Error('알 수 없는 동작')
+ case 'config':check(['user.name','user.email','commit.gpgsign','user.signingkey'].includes(n));return g('config','--local',n,v)
+ default:return require('./tools.cjs')(root,d,{g,git,check,ref,file,hash,list,split})
  }
 }
 module.exports={git,state,run}
