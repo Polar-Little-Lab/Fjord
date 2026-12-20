@@ -172,6 +172,7 @@ async function openRoot(op = 'open', root) {
   clearTimeout(timer)
   $('#toast').hidden = true
   marked.clear()
+  commitAnchor = ''
   viewState = { hidden: [], solo: '' }
   s = r
   if (typeof fileQuery !== 'undefined') fileQuery = ''
@@ -194,6 +195,7 @@ async function refresh() {
     r = await api('state', { limit })
   if (ticket !== serial) return
   marked.clear()
+  commitAnchor = ''
   s = r
   viewer = details = currentFile = null
   selected = ''
@@ -223,7 +225,16 @@ async function change(op, data = {}, prompt) {
     waiting = false
   }
   if (error) throw error
-  toast('작업 완료 · ' + op)
+  toast(
+    {
+      hunk: data.cached ? '선택 변경 스테이징 해제' : '선택 변경 스테이징 완료',
+      stashFilesSelected: '선택한 파일을 보관했습니다.',
+      ignore: '무시 규칙을 추가했습니다.',
+      stage: '스테이징 완료',
+      unstage: '스테이징 해제',
+      cherries: 'Cherry-pick 완료',
+    }[op] || '작업 완료 · ' + op,
+  )
 }
 function render() {
   if (s && typeof syncTreeGroup === 'function') syncTreeGroup()
@@ -435,6 +446,7 @@ function graph() {
     esc(query) +
     '">' +
     (viewState.expanded?.length ? btn('collapsePaths', 'Minus', '접기') : '') +
+    '<button id="commitSelection" data-a="commitActions" hidden></button>' +
     btn('authorFilter', 'User', viewState.author || '', '', viewState.author ? 'hot' : '') +
     btn('allSearch', 'History', '전체 이력') +
     btn('columnMenu', 'SlidersHorizontal') +
@@ -510,6 +522,8 @@ function rows() {
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
   viewState.results = Array.from(all)
+  for (const id of marked) if (!all.has(id)) marked.delete(id)
+  if (typeof paintCommits === 'function') paintCommits()
   const status = $('.searchReview')
   status.hidden = !(q || viewState.author || solo || hidden.size)
   $('#matchStats').textContent = [
@@ -628,7 +642,7 @@ function rows() {
       '<button class="row ' +
       (selected === c.id ? 'selected' : '') +
       (marked.has(c.id) ? ' marked' : '') +
-      '" data-a="commitRow" data-v="' +
+      '" draggable="true" data-a="commitRow" data-v="' +
       c.id +
       '" title="' +
       esc(c.title) +
@@ -745,17 +759,21 @@ function right() {
       cached ? ![' ', '?'].includes(f.x) && !f.conflict : f.y !== ' ' || f.conflict,
     )
     return (
-      '<div class="group"><div class="bar">' +
+      '<div class="group" data-side="' +
+      (cached ? 'cached' : 'working') +
+      '"><div class="bar">' +
       (cached ? '스테이징됨' : '변경 파일') +
       ' · ' +
+      '<span class="fileCount">' +
       files.length +
+      '</span>' +
       grow +
       btn(cached ? 'unstageAll' : 'stageAll', cached ? 'Minus' : 'Plus', cached ? '전체 해제' : '전체 추가') +
       '</div>' +
       files
         .map(
           (f) =>
-            '<div class="flex"><button class="file" data-a="' +
+            '<div class="flex"><button class="file" draggable="true" data-a="' +
             (cached ? 'cached' : 'working') +
             '" data-v="' +
             esc(f.name) +
@@ -927,11 +945,16 @@ function popup(items, x = window.innerWidth / 2 - 110, y = 100) {
     .map(([a, t, v]) => btn(a, null, t, v))
     .join('')
   menu.hidden = false
+  menu.scrollTop = 0
+  menu.setAttribute('role', 'menu')
+  for (const b of menu.querySelectorAll('button')) b.setAttribute('role', 'menuitem')
   menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth - 5)) + 'px'
   menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight - 5)) + 'px'
 }
 function context(a, v, x, y) {
   let items = []
+  if (a === 'commitRow' && marked.has(v) && marked.size > 1) return commitActions(x, y)
+  if (a === 'commitRow' && marked.size && !marked.has(v)) extra.clearMarks()
   if (a === 'commitRow')
     items = [
       ['copy', 'SHA 복사', v],
@@ -970,13 +993,14 @@ function context(a, v, x, y) {
     currentFile = v
     staged = a === 'cached'
     items = [
+      ['copy', '상대 경로 복사', v],
       ['history', '파일 이력', v],
       ['blame', '줄별 작성자', v],
     ]
     if (a === 'past') items.push(['restore', '이 버전 복원', v])
     else
       items.push(
-        ['ignore', '무시 규칙 추가', v],
+        ['ignoreOptions', '무시 규칙 추가…', v],
         s.changes.find((f) => f.name === v)?.x !== '?' && ['untrack', '무시하고 추적 중단', v],
       )
     if (a !== 'past')
@@ -1158,8 +1182,8 @@ async function act(a, v = '', x, y) {
     return
   }
   if (a === 'commitRow') {
-    marked.clear()
-    $$('.marked').forEach((b) => b.classList.remove('marked'))
+    extra.clearMarks()
+    commitAnchor = v
     currentFile = null
     if (!s.log.some((c) => c.id === v)) {
       limit = 30000
@@ -1180,6 +1204,7 @@ async function act(a, v = '', x, y) {
     return choose(v)
   }
   if (a === 'wip') {
+    commitAnchor = ''
     currentFile = null
     marked.clear()
     return choose('')
@@ -1351,8 +1376,12 @@ async function act(a, v = '', x, y) {
       { name: v, remove: a === 'untrack' },
       v + (a === 'untrack' ? ' 추적을 중단하고 무시할까요?' : ' 무시 규칙을 추가할까요?'),
     )
+  if (['stageAll', 'unstageAll'].includes(a) && fileQuery)
+    return toast('전체 작업을 하려면 파일 필터를 지우세요.')
   if (['stage', 'unstage', 'stageAll', 'unstageAll'].includes(a))
     return change(a.replace('All', ''), { name: v, all: a.endsWith('All') })
+  if (a === 'commit' && $('#message') && $('[data-a=commit]').disabled)
+    return toast('커밋 메시지와 스테이징 상태를 확인하세요.')
   if (a === 'commit')
     return change(
       'commit',

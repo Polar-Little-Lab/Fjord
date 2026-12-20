@@ -1,12 +1,17 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC4](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.4)이며 main은 **0.3.1-dev.5**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC5](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.5)이며 main은 **0.3.0-rc.5**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
 
-## main 개발판
+## RC5 변경 사항
+
+- [파일 다중 선택](docs/file-selection.png)에서 Ctrl/⌘ + 클릭으로 개별 선택하고 Shift + 클릭으로 범위를 지정합니다. 파일에 포커스를 두고 Ctrl/⌘ + A를 누르면 현재 그룹에서 보이는 파일만 선택합니다. S와 U로 추가·해제하거나 두 영역 사이로 끌어 놓습니다.
+- 우클릭 또는 Shift + F10으로 선택 파일 보관, 경로 복사, 패치 내보내기를 엽니다. 미추적 파일은 먼저 스테이징하고, 보관하면 선택한 경로의 스테이징 및 작업 변경이 함께 이동합니다.
+- [커밋 다중 선택](docs/commit-selection.png)으로 양 끝을 비교하거나 SHA와 메시지를 복사합니다. 커밋 하나를 다른 커밋으로 끌면 비교 메뉴가, 선택한 커밋을 현재 브랜치로 끌면 Cherry-pick 메뉴가 열립니다.
+- 탭을 우클릭해 다른 탭이나 오른쪽 탭을 닫습니다. 파일 우클릭으로 파일·확장자·폴더별 무시 규칙을 설정합니다. 단축키 목록은 Ctrl/⌘ + /로 엽니다.
 
 - [왼쪽 목록과 그래프의 브랜치 이름](docs/branch-menu.png)을 한 번 클릭하면 커밋을 보고, 더블클릭하면 전환합니다. 변경 사항이 있으면 WIP를, 없으면 새 HEAD를 선택합니다. 다른 워크트리에서 사용 중이면 해당 탭으로 이동합니다.
 - 원격 브랜치를 더블클릭하면 기존 추적 브랜치를 찾고 없으면 만듭니다. 추적 후보가 여러 개이거나 이름이 겹치면 선택 창을 엽니다. 자동으로 변경을 버리거나 스태시하지 않습니다.
@@ -102,4 +107,4 @@ Linux에서 node-pty를 빌드하려면 Python 3, make, C++ 컴파일러가 필�
 - `npm run test:desktop` — 설치한 Electron에서 저장소 열기·터미널·재시작 복원을 검사합니다. FJORD_BINARY로 패키징된 실행 파일을 지정할 수 있습니다.
 - [CI 실행 내역](https://github.com/Polar-Little-Lab/Fjord/actions) · [남은 구현과 검증](ROADMAP.md) · [아이콘 라이선스](LICENSE-lucide)
 
-실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC4 배포 절차와 검증 항목](RC4.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.
+실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC5 배포 절차와 검증 항목](RC5.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.

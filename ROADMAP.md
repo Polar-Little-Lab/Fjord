@@ -1,4 +1,4 @@
-# GitKraken 비AI 기능 대조표 · 0.3.1-dev.5
+# GitKraken 비AI 기능 대조표 · 0.3.0-rc.5
 
 공식 [브랜치 전환과 드래그](https://help.gitkraken.com/gitkraken-desktop/branching-and-merging/), [검색](https://help.gitkraken.com/gitkraken-desktop/search/), [화면](https://help.gitkraken.com/gitkraken-desktop/interface/), [설정](https://help.gitkraken.com/gitkraken-desktop/preferences/), [키보드 단축키](https://help.gitkraken.com/gitkraken-desktop/keyboard-shortcuts/)와 비교합니다. 구현 열은 코드가 있는 범위이며 모든 경우의 동작을 보장하지 않습니다.
 
@@ -17,6 +17,13 @@
 | 팀 | 작업자별 로컬 커밋 집계, Launchpad 검색, 그룹 입출력, 선택한 Git 원격에 패치·상태·그룹 공유, 30초 간격 새 항목 확인, GitHub 조직 조회 | 조직·역할·SSO 관리, 실시간 팀 동기화, 공유 서버 권한과 감사 로그 |
 | 도구 | 터미널 탭·셸 선택·높이 저장, 명령 검색, 테마·배율·작성자 프로필, 한국어와 주 화면 영어, 추가 단축키, CLI 인증 명령 연결 및 CLI 설정 프로필, Windows의 WSL 경로 변환, 커밋 링크 붙여넣기, 키보드 메뉴 탐색 | OS 링크 등록, 전송 계정 분리, 전체 번역·키맵·접근성 |
 | 배포 | 잠금 파일, 네이티브 앱 디렉터리 빌드·실행 검사, 설치 파일 생성 및 macOS 서명·공증 파이프라인, GitHub 릴리스 수동 확인 | Windows 서명·자동 업데이트 및 장시간 사용성 검증 |
+
+## RC5 화면과 동작 검토
+
+- GitKraken의 [스테이징 화면](https://help.gitkraken.com/wp-content/uploads/stage-file-2025@2x.png), [무시 규칙 메뉴](https://help.gitkraken.com/wp-content/uploads/ignore-file@2x.png), [선택 줄 메뉴](https://help.gitkraken.com/wp-content/uploads/stage-selected-lines-2025.png)와 Fjord의 [파일 선택](docs/file-selection.png), [Diff 선택](docs/stage-selection.png), [그래프 선택](docs/commit-selection.png)을 대조했습니다.
+- 필터 결과 수와 전체 수를 표시하고, 파일명이 보이도록 다중 선택 메뉴를 패널 왼쪽에 띄웁니다. 파일 범위와 커밋 범위에 숨겨진 항목이 포함되지 않는지 검사합니다.
+- 선택 경로 보관과 다중 파일 패치 내보내기, 스테이징 그룹 간 드래그, 작업 탭 정리, 키보드 메뉴 이동, 확장자·폴더 무시를 추가했습니다. 경로 합계가 24,000바이트 이상인 패치는 나누어 내보내세요. 선택 파일 보관은 Git stash로 처리하며 인덱스 Undo 대상에서 제외됩니다.
+- Shift + ↓ / ↑는 불러온 이력의 첫 부모 또는 첫 부모가 현재 커밋인 자식을 따라갑니다. 여러 자식 중 하나만 표시합니다. 통합 Diff의 줄 선택은 변경 묶음 하나 안에서 지원합니다.
 
 ## RC4 화면 검토
 

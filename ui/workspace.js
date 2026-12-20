@@ -26,6 +26,7 @@ function organizeFiles() {
     }
   })
   function draw() {
+    clearFiles()
     fileQuery = input.value
     for (const { parent, items } of lists) {
       const folders = new Map()
@@ -55,6 +56,9 @@ function organizeFiles() {
         target.append(node)
       }
       if (bar) {
+        bar.querySelector('.fileCount').textContent = fileQuery
+          ? visible.length + ' / ' + items.length
+          : items.length
         const all = bar.querySelector('button')
         if (all) {
           all.disabled = !items.length || !!fileQuery
@@ -553,6 +557,7 @@ async function checkWorkspace() {
     !viewer &&
     !selected &&
     !marked.size &&
+    !pickedFiles.size &&
     !$('#amend')?.checked &&
     !document.activeElement?.matches('input,textarea,select,[contenteditable]')
   checking = true

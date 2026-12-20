@@ -458,3 +458,60 @@ aside details .refEntry .refActions button {
     display: none;
   }
 }
+
+/* RC5 – keyboard and pointer selection */
+article .group .flex:has(.picked),
+article .group .file.picked,
+#menu button:focus-visible,
+#commitSelection {
+  background: var(--sel);
+  color: var(--text);
+}
+article .group .file.picked,
+#scroll .row.marked {
+  box-shadow: inset 3px 0 #84b9ff;
+}
+article .group .file:focus-visible,
+#menu button:focus-visible {
+  outline: 2px solid #82b6f5;
+  outline-offset: -2px;
+}
+article .group .flex:hover > button:not(.file),
+article .group .flex:focus-within > button:not(.file) {
+  opacity: 1;
+  background: var(--sel);
+}
+article .group .flex > button:not(.file):hover {
+  width: auto;
+  padding-inline: 9px;
+}
+article .group .flex > button:not(.file):hover:after {
+  content: attr(aria-label);
+  white-space: nowrap;
+  font-size: 11px;
+}
+.dropHere {
+  outline: 2px dashed #8dbfff !important;
+  outline-offset: -3px;
+  background: var(--sel) !important;
+}
+#commitSelection {
+  flex: none;
+  padding-inline: 10px;
+  border-radius: 5px;
+}
+#commitSelection[hidden] {
+  display: none;
+}
+#menu button[role='menuitem'] {
+  min-height: 32px;
+  height: auto;
+}
+#menu button:is([data-a='discard'], [data-a='deleteBranch'], [data-a='remoteDrop'], [data-a='hard']) {
+  color: #ff9b9b;
+}
+body.light
+  #menu
+  button:is([data-a='discard'], [data-a='deleteBranch'], [data-a='remoteDrop'], [data-a='hard']) {
+  color: #a52429;
+}

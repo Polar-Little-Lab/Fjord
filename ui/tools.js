@@ -3,21 +3,9 @@ const readPref = (key, fallback) => JSON.parse(localStorage.getItem('fjord.' + k
 const savePref = (key, v) => localStorage.setItem('fjord.' + key, JSON.stringify(v))
 const pref = readPref('prefs', { aliases: {}, groups: {}, stars: [], profiles: [], fetch: 0 })
 const persist = () => savePref('prefs', pref)
-function multiSelect(id, range) {
-  const ids = s.log.map((c) => c.id),
-    first = ids.indexOf([...marked][0] || selected)
-  if (range && first >= 0) {
-    const j = ids.indexOf(id)
-    marked = new Set(ids.slice(Math.min(first, j), Math.max(first, j) + 1))
-  } else if (marked.has(id)) marked.delete(id)
-  else marked.add(id)
-  $$('.row[data-a=commitRow]').forEach((b) => b.classList.toggle('marked', marked.has(b.dataset.v)))
-}
 function extendMenu(items, a, v) {
   if (a === 'commitRow' && (query || viewState.author || viewState.solo || viewState.hidden.length))
     items.unshift(['expandPath', '숨긴 부모 경로 펼치기', v])
-  if (a === 'commitRow' && marked.size > 1)
-    items.unshift(['cherries', '선택한 ' + marked.size + '개 Cherry-pick'])
   if (a === 'ref') {
     const r = s.refs.find((r) => r.type + '/' + r.name === v)
     items.push(
@@ -788,7 +776,7 @@ const extra = {
   keys: () =>
     simple(
       '키보드 단축키',
-      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + Shift + B   브랜치 전환\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   파일 추가 / 해제',
+      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + Shift + B   브랜치 전환\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   선택한 파일 추가 / 해제\nCtrl / ⌘ + 클릭   개별 선택\nShift + 클릭   범위 선택\nShift + ↑ / ↓   파일 범위 또는 브랜치 이동\nCtrl / ⌘ + A   현재 목록 전체 선택\nShift + F10   선택 메뉴\nCtrl + Tab / Ctrl + Shift + Tab   다음 / 이전 탭\nCtrl / ⌘ + Shift + H   파일 이력 검색\nCtrl / ⌘ + Shift + M   커밋 메시지 입력\nEsc   메뉴 닫기 / 선택 해제',
     ),
   allSearch: async () => {
     if (!query.trim()) return toast('검색어를 입력하세요.')
@@ -1087,6 +1075,8 @@ document.addEventListener(
     if (mod && k === 'enter' && e.shiftKey && $('#message') && s) {
       e.stopImmediatePropagation()
       e.preventDefault()
+      if (fileQuery || s.changes.some((f) => f.conflict) || $('#amend').checked)
+        return toast('필터, 충돌 또는 마지막 커밋 수정 상태를 먼저 확인하세요.')
       const message = commitText()
       if (message.trim() && confirm('모든 파일을 스테이징하고 커밋할까요?'))
         change('stage', { all: true })

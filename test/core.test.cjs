@@ -289,3 +289,60 @@ test('switchRef tracks remotes and refuses stale HEAD and conflicting edits', as
   await cmd('switchRef', { name: 'main', branch: 'topic', expected: result.head })
   assert.equal((await state(root)).head, head)
 })
+
+test('batch staging respects literal names, rejects stale and hidden paths, and supports one undo', async (t) => {
+  const { root, cmd, g, first, write, name } = await example(t)
+  await first()
+  await write('edited')
+  const odd = '-[초안] a.md'
+  for (const pathName of [odd, 'other.md']) await fs.writeFile(path.join(root, pathName), 'new')
+  const names = [odd, name]
+  const snapshot = await cmd('snapshot')
+  for (const bad of [[], ['.'], ['..'], ['not-shown'], ['other.md\0' + name]])
+    await assert.rejects(cmd('stageFiles', { names: bad, snapshot }))
+  await cmd('stageFiles', { names, snapshot })
+  const staged = async () =>
+    (await g('diff', '--cached', '--name-only', '-z')).split('\0').filter(Boolean).sort()
+  assert.deepEqual(await staged(), names.sort())
+  await assert.rejects(cmd('unstageFiles', { names, snapshot }))
+  await cmd('undo')
+  assert.deepEqual(await staged(), [])
+  await cmd('redo')
+  await cmd('unstageFiles', { names, snapshot: await cmd('snapshot') })
+  assert.deepEqual(await staged(), [])
+  assert.equal(await fs.readFile(path.join(root, name), 'utf8'), 'edited')
+})
+test('ignore by extension or directory keeps git patterns literal', async (t) => {
+  const { root, cmd, g } = await example(t)
+  await cmd('ignore', { name: 'cache[1]/x.log', mode: 'folder' })
+  await cmd('ignore', { name: 'docs/z.tmp', mode: 'extension' })
+  await cmd('ignore', { name: 'docs/z.tmp', mode: 'extension' })
+  await assert.rejects(cmd('ignore', { name: 'x', mode: 'folder' }))
+  assert.equal(await fs.readFile(path.join(root, '.gitignore'), 'utf8'), '/cache\\[1\\]/\n*.tmp\n')
+  await fs.writeFile(path.join(root, 'z.tmp'), 'temp')
+  assert.ok(!(await state(root)).changes.some((f) => f.name === 'z.tmp'))
+})
+
+test('selection patch and stash leave unrelated files alone', async (t) => {
+  const { root, first, write, cmd, g, name } = await example(t)
+  await first()
+  await write('patch only\n')
+  await fs.writeFile(path.join(root, 'untouched.md'), 'keep')
+  const snapshot = await cmd('snapshot')
+  const bytes = await cmd('selectionPatch', { names: [name], snapshot })
+  assert.match(Buffer.from(bytes, 'base64').toString(), /\+patch only/)
+  await assert.rejects(cmd('selectionPatch', { names: [name, 'untouched.md'], snapshot }))
+  await fs.writeFile(path.join(root, 'other.txt'), 'save')
+  await cmd('stashFilesSelected', {
+    names: [name, 'other.txt'],
+    snapshot: await cmd('snapshot'),
+    value: 'only selected',
+  })
+  assert.deepEqual(
+    (await state(root)).changes.map((f) => f.name),
+    ['untouched.md'],
+  )
+  assert.match(await g('stash', 'list'), /only selected/)
+  await g('stash', 'pop')
+  assert.equal(await fs.readFile(path.join(root, 'other.txt'), 'utf8'), 'save')
+})

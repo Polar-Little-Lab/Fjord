@@ -331,6 +331,75 @@ async function run(root, d, job) {
       return g('log', '--follow', '--format=%h  %ad  %an  %s', '--date=short', '--', file(n))
     case 'undoKind':
       return require('./undo.cjs').describe(root, mode === 'redo')
+    case 'selectionPatch':
+    case 'stashFilesSelected':
+    case 'stageFiles':
+    case 'unstageFiles': {
+      check(Array.isArray(d.names) && d.names.length > 0)
+      const names = [...new Set(d.names.map(file))]
+      const staging = op === 'stageFiles' || (op !== 'unstageFiles' && !d.cached)
+      const raw = await readChanges(g)
+      const changes = split(raw)
+      const allowed = new Set(
+        changes
+          .filter(
+            (l) =>
+              !/^(DD|AU|UD|UA|DU|AA|UU)$/.test(l.slice(0, 2)) &&
+              (staging ? l[1] !== ' ' : ![' ', '?'].includes(l[0])),
+          )
+          .map((l) => l.slice(3)),
+      )
+      check(
+        names.every((name) => allowed.has(name)),
+        '선택한 파일의 상태가 바뀌었거나 충돌이 있습니다.',
+      )
+      const revision = await workspaceStamp(
+        root,
+        await readRefs(g),
+        raw,
+        await g('worktree', 'list', '--porcelain', '-z'),
+      )
+      check(d.snapshot === revision, '저장소가 변경되었습니다. 다시 선택하세요.')
+      if (op === 'selectionPatch') {
+        const untracked = new Set(changes.filter((l) => l[0] === '?').map((l) => l.slice(3)))
+        check(
+          names.every((name) => !untracked.has(name)),
+          '추적하지 않는 파일을 먼저 스테이징하세요.',
+        )
+        check(Buffer.byteLength(names.join(' ')) < 24000, '파일을 나누어 선택하세요.')
+        const bytes = await git(
+          root,
+          [
+            'diff',
+            '--no-ext-diff',
+            '--no-textconv',
+            '--binary',
+            ...(!staging ? ['--cached'] : []),
+            '--',
+            ...names,
+          ],
+          '',
+          [0],
+          {},
+          undefined,
+          true,
+        )
+        check(bytes.length > 0, '내보낼 변경이 없습니다.')
+        return bytes.toString('base64')
+      }
+      if (op === 'stashFilesSelected') {
+        check(typeof v === 'string' && v.trim() && !v.includes('\0'))
+        return git(
+          root,
+          ['stash', 'push', '-u', '-m', v, '--pathspec-from-file=-', '--pathspec-file-nul'],
+          names.join('\0') + '\0',
+        )
+      }
+      const args = staging ? ['add', '-A'] : ['reset', '-q']
+      return require('./undo.cjs').indexChange(root, g, () =>
+        git(root, [...args, '--pathspec-from-file=-', '--pathspec-file-nul'], names.join('\0') + '\0'),
+      )
+    }
     case 'stage':
       return require('./undo.cjs').indexChange(root, g, () => g('add', '-A', '--', d.all ? '.' : file(n)))
     case 'unstage':
@@ -397,8 +466,22 @@ async function run(root, d, job) {
         if (e.code !== 'ENOENT') throw e
       })
       check(!stat || stat.isFile(), '일반 .gitignore 파일만 수정할 수 있습니다.')
-      const pattern = '/' + name.replace(/[\\*?\[\] ]/g, (c) => '\\' + c)
-      await fs.appendFile(target, '\n' + pattern + '\n')
+      const escapeRule = (text) => text.replace(/[\\*?\[\] ]/g, (c) => '\\' + c)
+      let pattern = '/' + escapeRule(name)
+      if (mode === 'extension') {
+        const ext = path.posix.extname(name)
+        check(ext.length > 1)
+        pattern = '*' + escapeRule(ext)
+      } else if (mode === 'folder') {
+        const folder = path.posix.dirname(name)
+        check(folder !== '.' && !folder.split('/').includes('.'))
+        pattern = '/' + escapeRule(folder) + '/'
+      }
+      check(!stat || stat.nlink === 1)
+      const current = stat ? await fs.readFile(target, 'utf8') : ''
+      const end = current.includes('\r\n') ? '\r\n' : '\n'
+      if (current.trimEnd().split(/\r?\n/).at(-1) !== pattern)
+        await fs.appendFile(target, (current && !current.endsWith('\n') ? end : '') + pattern + end)
       if (d.remove) await g('rm', '--cached', '--', name)
       return true
     }
