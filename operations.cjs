@@ -51,6 +51,7 @@ async function operations(root, d, { g, git, file, hash, check, ref, regular, ba
   switch (d.op) {
     case 'hookList':
     case 'hookRead':
+    case 'hookToggle':
     case 'hookWrite': {
       const standard = path.resolve(root, (await g('rev-parse', '--git-common-dir')).trimEnd(), 'hooks')
       const active = path.resolve(root, (await g('rev-parse', '--git-path', 'hooks')).trimEnd())
@@ -77,18 +78,58 @@ async function operations(root, d, { g, git, file, hash, check, ref, regular, ba
           )
         }
       }
-      if (d.op === 'hookList')
-        return {
-          hooks,
-          dir,
-          custom,
-          active: await fs.readdir(dir).catch(() => []),
-          history: activity.get(root) || [],
-        }
+      const folder = await fs.lstat(dir).catch((e) => {
+        if (e.code !== 'ENOENT') throw e
+      })
+      check(!folder || folder.isDirectory(), '링크된 훅 폴더는 편집할 수 없습니다.')
+      const parked = (h) => h + '.fjord-disabled'
+      const digest = (buf) => require('node:crypto').createHash('sha256').update(buf).digest('hex')
+      if (d.op === 'hookList') {
+        const active = await fs.readdir(dir).catch((e) => {
+          if (e.code !== 'ENOENT') throw e
+          return []
+        })
+        const states = await Promise.all(
+          hooks.map(async (hook) => {
+            const live = active.includes(hook),
+              off = active.includes(parked(hook))
+            if (!live && !off) return { hook, state: 'empty' }
+            if (live && off) return { hook, state: 'blocked' }
+            try {
+              const target = await regular(dir, live ? hook : parked(hook))
+              const stat = await fs.lstat(target)
+              const buf = await fs.readFile(target)
+              const executable = process.platform === 'win32' || !!(stat.mode & 0o111)
+              return { hook, state: off ? 'paused' : executable ? 'active' : 'inactive', token: digest(buf) }
+            } catch {
+              return { hook, state: 'blocked' }
+            }
+          }),
+        )
+        return { hooks, dir, custom, active, states, history: activity.get(root) || [] }
+      }
       check(hooks.includes(name))
       if (custom || d.dir) check(d.dir === dir, '훅 경로가 변경됐습니다. 다시 열어 주세요.')
       await fs.mkdir(dir, { recursive: true })
       check(!(await fs.lstat(dir)).isSymbolicLink(), '링크된 훅 폴더는 편집할 수 없습니다.')
+      if (d.op === 'hookToggle') {
+        check(d.dir === dir && typeof d.enable === 'boolean')
+        const source = await regular(dir, d.enable ? parked(name) : name)
+        const destination = path.join(dir, d.enable ? name : parked(name))
+        const previous = await fs.readFile(source)
+        check(digest(previous) === d.token, '훅 내용이 바뀌었습니다. 다시 열어 주세요.')
+        check(process.platform === 'win32' || (await fs.stat(source)).mode & 0o111, '실행 권한을 확인하세요.')
+        // link fails if a new hook has appeared. Never overwrite a replacement.
+        await fs.link(source, destination)
+        try {
+          await fs.unlink(source)
+        } catch (e) {
+          await fs.unlink(destination).catch(() => {})
+          throw e
+        }
+        return true
+      }
+      check(!(await fs.readdir(dir)).includes(parked(name)), '일시 중지 중인 훅을 먼저 재개하세요.')
       const target = await regular(dir, name, true)
       const data = await fs.readFile(target).catch((e) => {
         if (e.code !== 'ENOENT') throw e

@@ -235,9 +235,11 @@ async function run(root, d, job) {
       file(n),
     ]
     const bytes = await git(root, args, '', d.untracked ? [0, 1] : [0], {}, undefined, true)
-    if (!d.untracked && /^Binary files .* differ$/m.test(bytes.toString())) {
+    const requestedWide = ['utf16be', 'utf16le'].includes(d.charset)
+    if (requestedWide || /^Binary files .* differ$/m.test(bytes.toString()) || bytes.includes(0)) {
       const wide = await require('./wide.cjs')(root, d, git)
       if (wide) return wide
+      if (requestedWide) throw Error('선택한 UTF-16 형식으로 안전하게 비교할 수 없습니다.')
     }
     return require('./codec.cjs').diffText(bytes, d.charset)
   }
@@ -247,19 +249,70 @@ async function run(root, d, job) {
         root,
         ...(await Promise.all([readRefs(g), readChanges(g), g('worktree', 'list', '--porcelain', '-z')])),
       )
+    case 'historyBackups': {
+      return list(
+        await g(
+          'for-each-ref',
+          '--sort=-refname',
+          '--format=%(refname)%00%(objectname)%00%(subject)',
+          'refs/fjord/backups/',
+        ),
+      ).map((line) => line.split('\0'))
+    }
+    case 'recoverHistory': {
+      check(/^refs\/fjord\/backups\/\d+(?:-[0-9a-f-]+)?$/.test(v))
+      const tip = hash((await g('rev-parse', '--verify', v + '^{commit}')).trim())
+      check(hash(id) === tip, '백업이 바뀌었습니다.')
+      await g('check-ref-format', '--branch', ref(n))
+      return g('branch', '--no-track', n, tip)
+    }
     case 'plan':
     case 'rewrite': {
-      const base = hash(id)
-      await g('merge-base', '--is-ancestor', base, 'HEAD')
-      const commits = list(await g('log', '--reverse', '--format=%H%x00%P%x00%s', base + '..HEAD')).map(
-        (l) => {
-          const [id, parents, title] = l.split('\0')
-          check(!parents.includes(' '), '병합 커밋이 포함된 이력은 편집할 수 없습니다.')
-          return { id, title, action: 'pick' }
-        },
-      )
+      const branch = (await g('symbolic-ref', '-q', 'HEAD')).trim()
+      check(branch.startsWith('refs/heads/'), '로컬 브랜치를 먼저 선택하세요.')
+      let base = hash(id)
+      if (d.onto) {
+        check(/^refs\/(heads|remotes)\//.test(ref(d.onto)) && branch !== d.onto, '다른 브랜치를 선택하세요.')
+        await g('check-ref-format', d.onto)
+        const tip = (await g('show-ref', '--verify', '--hash', d.onto)).trim()
+        check(tip === id, '대상 브랜치가 바뀌었습니다. 다시 확인하세요.')
+        const bases = list(await g('merge-base', '--all', id, 'HEAD'))
+        check(bases.length === 1, '공통 기준 커밋이 하나인 브랜치만 지원합니다.')
+        base = hash(bases[0])
+      } else await g('merge-base', '--is-ancestor', base, 'HEAD')
+      let merged = false
+      const fields = (
+        await g(
+          'log',
+          '--topo-order',
+          '--max-count=201',
+          '--reverse',
+          '-z',
+          '--format=%H%x00%P%x00%s%x00%B',
+          base + '..HEAD',
+        )
+      ).split('\0')
+      check(fields.pop() === '' && fields.length % 4 === 0, '메시지를 읽을 수 없습니다.')
+      const commits = []
+      for (let i = 0; i < fields.length; i += 4) {
+        if (fields[i + 1].includes(' ')) merged = true
+        commits.push({
+          id: hash(fields[i]),
+          title: fields[i + 2],
+          original: fields[i + 3].replace(/\n$/, ''),
+          branch,
+          action: 'pick',
+        })
+      }
       check(commits.length && commits.length <= 200, 'HEAD 이전의 1~200개 커밋을 선택하세요.')
+      check(
+        !d.onto || !merged,
+        '병합을 포함한 브랜치는 그래프에서 기준 커밋을 선택해 메시지만 편집할 수 있습니다.',
+      )
+      if (merged) return require('./merge-reword.cjs')(root, d, commits, { g, git, check, hash })
       if (op === 'plan') return commits
+      check(!d.branch || branch === d.branch, '현재 브랜치가 변경됐습니다.')
+      check(!d.plan.some((c) => c.topology || (c.branch && c.branch !== branch)), '이력 구조가 바뀌었습니다.')
       check(!(await g('status', '--porcelain')), '변경을 먼저 커밋하거나 보관하세요.')
       const ids = new Set(commits.map((c) => c.id))
       check(d.plan.length === ids.size)
@@ -280,21 +333,24 @@ async function run(root, d, job) {
       check(head === d.head, 'HEAD가 변경됐습니다.')
       await g('update-ref', 'refs/fjord/backups/' + Date.now(), head)
       const env = { ...reword.environment(plan), FJORD_ORIGINAL_HEAD: head }
-      return await git(
-        root,
-        [
-          '-c',
-          'rebase.autosquash=false',
-          '-c',
-          'rebase.updateRefs=false',
-          'rebase',
-          '--interactive',
-          '--no-autostash',
-          base,
-        ],
-        '',
-        [0],
-        env,
+      return require('./operations.cjs').trace(root, 'rebase', (traceEnv) =>
+        git(
+          root,
+          [
+            '-c',
+            'rebase.autosquash=false',
+            '-c',
+            'rebase.updateRefs=false',
+            'rebase',
+            '--interactive',
+            '--no-autostash',
+            ...(d.onto ? ['--onto', id] : []),
+            base,
+          ],
+          '',
+          [0],
+          { ...env, ...traceEnv },
+        ),
       )
     }
     case 'stackPushPreview':
@@ -309,6 +365,9 @@ async function run(root, d, job) {
     case 'changeBase':
     case 'releaseNotes':
     case 'updates':
+    case 'membershipRead':
+    case 'membershipChange':
+      return require('./membership.cjs')(root, d)
     case 'directory':
     case 'organizations':
       return require('./integrations.cjs').execute(root, d)
@@ -478,17 +537,17 @@ async function run(root, d, job) {
       if (d.remote) {
         check(typeof d.remote === 'string' && d.remote.startsWith('refs/remotes/'))
         await g('show-ref', '--verify', '--quiet', d.remote)
-        return g('switch', '--track', '-c', name, d.remote)
+        return network('switch', '--track', '-c', name, d.remote)
       }
       await g('show-ref', '--verify', '--quiet', 'refs/heads/' + name)
-      return g('switch', '--no-guess', '--', name)
+      return network('switch', '--no-guess', '--', name)
     }
     case 'switch':
-      return g('switch', ref(n))
+      return network('switch', ref(n))
     case 'checkout':
-      return g('switch', '--detach', hash(id))
+      return network('switch', '--detach', hash(id))
     case 'branch':
-      return g('switch', '-c', ref(n), ...(id ? [hash(id)] : []))
+      return network('switch', '-c', ref(n), ...(id ? [hash(id)] : []))
     case 'rename':
       return g('branch', '-m', ref(n), ref(v))
     case 'deleteBranch':
@@ -527,13 +586,13 @@ async function run(root, d, job) {
     case 'deleteTag':
       return g('tag', '-d', ref(n))
     case 'merge':
-      return g('merge', '--no-edit', ref(n))
+      return network('merge', '--no-edit', ref(n))
     case 'rebase':
-      return g('rebase', ref(n))
+      return network('rebase', ref(n))
     case 'cherry':
-      return g('cherry-pick', hash(id))
+      return network('cherry-pick', hash(id))
     case 'revert':
-      return g('revert', '--no-edit', hash(id))
+      return network('revert', '--no-edit', hash(id))
     case 'reset':
       check(['soft', 'mixed', 'hard'].includes(mode))
       return g('reset', '--' + mode, hash(id))
@@ -546,7 +605,10 @@ async function run(root, d, job) {
       check(['merge', 'rebase', 'cherry-pick', 'revert'].includes(n) && ['continue', 'abort'].includes(mode))
       if (n === 'rebase' && mode === 'continue') {
         const env = await reword.resume(root, g)
-        if (env) return git(root, ['rebase', '--continue'], '', [0], env)
+        if (env)
+          return require('./operations.cjs').trace(root, 'rebase', (traceEnv) =>
+            git(root, ['rebase', '--continue'], '', [0], { ...env, ...traceEnv }),
+          )
       }
       return g('-c', 'core.editor=true', n, '--' + mode)
     case 'fetch':

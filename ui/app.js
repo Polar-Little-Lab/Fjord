@@ -479,6 +479,7 @@ function sidebar() {
       }
     }
   }
+  if (typeof followForecasts === 'function') followForecasts()
   $('#filter').oninput = (e) => {
     filter = e.target.value
     const q = filter.trim().toLowerCase()
@@ -1011,11 +1012,7 @@ async function show(op, data, title) {
     esc(title) +
     '</span>' +
     grow +
-    (editable
-      ? data.token
-        ? '<span class="dim">' + esc(data.charset.toUpperCase()) + '</span>'
-        : btn('diffCharset', null, data.charset.toUpperCase())
-      : '') +
+    (editable ? btn('diffCharset', null, data.charset.toUpperCase()) : '') +
     (['compare', 'diff'].includes(op)
       ? btn('prevChange', 'ChevronDown', '이전') +
         btn('nextChange', 'ChevronDown', '다음') +
@@ -1093,6 +1090,7 @@ function context(a, v, x, y) {
       ['compare', '작업 폴더와 비교', v],
       selected && selected !== v && ['two', '선택한 커밋과 비교', v],
       ['rewrite', '이후 커밋 편집', v],
+      ['historyBackups', '편집 전 이력 복구…'],
       ['cherry', 'Cherry-pick', v],
       ['revert', 'Revert', v],
       ...['soft', 'mixed', 'hard'].map((m) => [m, 'Reset · ' + m, v]),
@@ -1117,6 +1115,13 @@ function context(a, v, x, y) {
         ['deleteBranch', '병합된 브랜치 삭제', n],
       )
     if (r.type === 'tags') items.push(['pushTag', '원격으로 보내기', n], ['deleteTag', '로컬 태그 삭제', n])
+    if (
+      ['heads', 'remotes'].includes(r.type) &&
+      !s.detached &&
+      !s.progress &&
+      !(r.type === 'heads' && s.branch === n)
+    )
+      items.push(['ontoPlan', '이 기준으로 대화형 리베이스…', 'refs/' + r.type + '/' + n])
     items.push(['merge', s.branch + '에 병합', n], ['rebase', '이 기준으로 Rebase', n])
   }
   if (['past', 'working', 'cached'].includes(a)) {
@@ -1204,6 +1209,7 @@ function palette() {
           ['branches', '참조 필터'],
           ['diagnostics', '시스템 정보'],
           ['backups', '파일 복구본'],
+          ['historyBackups', '이력 편집 전 브랜치 복구'],
           ['shortcuts', '추가 단축키 설정'],
           ['terminal', '터미널'],
           ['hooks', 'Git 훅 관리'],
@@ -1278,6 +1284,11 @@ async function act(a, v = '', x, y) {
   }
   if (['reviews', 'issues', 'reviewsItem', 'issuesItem'].includes(a))
     return hostingView(a.replace('Item', ''), v || undefined)
+  if (a === 'ontoPlan') {
+    const target = s.refs.find((r) => 'refs/' + r.type + '/' + r.name === v)
+    if (!target) return toast('대상 브랜치를 다시 선택하세요.')
+    return rebasePlan(target.id, v)
+  }
   if (a === 'rewrite') return rebasePlan(v)
   if (a === 'legacySettings')
     return popup(
@@ -1781,14 +1792,40 @@ document.onkeydown = (e) => {
 }
 document.body.classList.add(...JSON.parse(localStorage.fjordLayout || '[]'))
 render()
-async function rebasePlan(id) {
+async function rebasePlan(id, onto) {
   const head = s.head,
     root = s.root,
-    plan = await api('plan', { id })
+    plan = await api('plan', { id, onto })
   if (s?.root !== root || s.head !== head) return
+  const initial = structuredClone(plan)
+  const actionNames = {
+    pick: '유지',
+    reword: '메시지 수정',
+    squash: '합치기',
+    fixup: '내용만 합치기',
+    drop: '제외',
+  }
+  const topology = !!plan[0]?.topology,
+    signed = plan.some((c) => c.signed)
   modal(
-    '대화형 리베이스',
-    '<p class="dim">오래된 커밋부터 적용합니다. 행을 끌거나 Alt + ↑ / ↓로 순서를 바꿀 수 있습니다.</p><div id="steps"></div><p id="planWarning" role="status" hidden></p><div class="flex formActions">' +
+    topology ? '병합 이력 메시지 편집' : '대화형 리베이스',
+    (onto
+      ? '<p class="ontoSummary">' +
+        esc(s.branch) +
+        ' → ' +
+        esc(onto.replace(/^refs\/(heads|remotes)\//, '')) +
+        ' · ' +
+        id.slice(0, 8) +
+        '</p>'
+      : '') +
+      (topology
+        ? '<p class="dim">병합 순서와 파일 내용을 유지합니다. reword를 선택해 메시지를 편집하세요. 변경된 커밋과 그 자손의 ID가 바뀌며 훅은 실행되지 않습니다.</p>' +
+          (signed
+            ? '<label><input type="checkbox" id="removeSignatures"> 다시 쓴 커밋의 원본 서명이 제거됨을 확인합니다.</label>'
+            : '')
+        : '<p class="dim">오래된 커밋부터 적용합니다. 행을 끌거나 Alt + ↑ / ↓로 순서를 바꿀 수 있습니다.</p>') +
+      '<div id="steps"></div><p id="planWarning" role="status" hidden></p><div class="flex formActions">' +
+      '<button id="planReset">초기화</button><span id="planCount" class="dim" aria-live="polite"></span>' +
       grow +
       btn('cancel', null, '취소') +
       '<button class="primary" id="rewriteNow">이력 다시 쓰기</button></div>',
@@ -1805,12 +1842,21 @@ async function rebasePlan(id) {
       else if (plan.some((c) => c.action === 'reword' && !c.message?.trim()))
         issue = '새 커밋 메시지를 입력하세요.'
     }
+    if (topology && !issue && !plan.some((c) => c.action === 'reword' && c.message !== c.original))
+      issue = '변경할 메시지를 선택하세요.'
+    if (topology && signed && !$('#removeSignatures').checked) issue = '서명 변경을 확인하세요.'
     $('#planWarning').hidden = !issue
     $('#planWarning').textContent = issue
-    $('#rewriteNow').disabled = !!issue
+    const changed = plan.filter((c, i) => initial[i].id !== c.id || c.action !== 'pick').length
+    const kept = plan.filter((c) => ['pick', 'reword'].includes(c.action)).length
+    const dropped = plan.filter((c) => c.action === 'drop').length
+    $('#planCount').textContent =
+      plan.length + '개 → ' + kept + '개' + (dropped ? ' · 제외 ' + dropped + '개' : '')
+    $('#planReset').disabled = !changed && !plan.some((c) => c.message !== undefined)
+    $('#rewriteNow').disabled = !!issue || (!changed && !onto)
   }
   function move(from, to) {
-    if (!plan[from] || !plan[to] || from === to) return
+    if (topology || !plan[from] || !plan[to] || from === to) return
     plan.splice(to, 0, plan.splice(from, 1)[0])
     draw()
     $$('#steps select')[to].focus()
@@ -1819,12 +1865,25 @@ async function rebasePlan(id) {
     $('#steps').innerHTML = plan
       .map(
         (c, i) =>
-          '<div draggable="true" class="flex pad" data-index="' +
+          '<div draggable="' +
+          !topology +
+          '" class="flex pad" data-index="' +
           i +
-          '"><span class="dim">⠿</span><select>' +
-          ['pick', 'reword', 'squash', 'fixup', 'drop']
+          '"><span class="dim">' +
+          (topology ? (c.parents > 1 ? '병합 · ' + c.parents : '커밋') : '⠿') +
+          '</span><select>' +
+          (topology ? ['pick', 'reword'] : ['pick', 'reword', 'squash', 'fixup', 'drop'])
             .map(
-              (action) => '<option ' + (c.action === action ? 'selected' : '') + '>' + action + '</option>',
+              (action) =>
+                '<option value="' +
+                action +
+                '" ' +
+                (c.action === action ? 'selected' : '') +
+                '>' +
+                action +
+                ' · ' +
+                actionNames[action] +
+                '</option>',
             )
             .join('') +
           '</select><span class="sha">' +
@@ -1842,49 +1901,60 @@ async function rebasePlan(id) {
           move(i, i + (e.key === 'ArrowUp' ? -1 : 1))
         }
       }
-      b.querySelector('select').onchange = (e) => {
-        plan[i].action = e.target.value
-        const old = b.querySelector('input')
-        if (old) old.remove()
-        if (e.target.value === 'reword') {
-          const field = document.createElement('input')
-          field.value = plan[i].message ??= plan[i].title
+      b.querySelector('.ell').title = plan[i].original || plan[i].title
+      const edit = (focus) => {
+        b.dataset.operation = plan[i].action
+        b.querySelector('textarea')?.remove()
+        if (plan[i].action === 'reword') {
+          const field = document.createElement('textarea')
+          field.rows = 3
+          field.value = plan[i].message ??= plan[i].original ?? plan[i].title
           field.setAttribute('aria-label', '새 커밋 메시지')
           field.oninput = () => {
             plan[i].message = field.value
             validate()
           }
           b.append(field)
-          field.focus()
+          if (focus) field.focus()
         }
+      }
+      b.querySelector('select').onchange = (e) => {
+        plan[i].action = e.target.value
+        edit(true)
         validate()
       }
-      if (plan[i].action === 'reword') {
-        const field = document.createElement('input')
-        field.value = plan[i].message
-        field.setAttribute('aria-label', '새 커밋 메시지')
-        field.oninput = () => {
-          plan[i].message = field.value
-          validate()
-        }
-        b.append(field)
+      edit(false)
+      if (topology) return
+      b.ondragstart = (e) => {
+        if (e.target !== b || b.querySelector('textarea:focus')) return e.preventDefault()
+        e.dataTransfer.setData('application/x-fjord-step', String(i))
       }
-      b.ondragstart = (e) => e.dataTransfer.setData('text/plain', String(i))
       b.ondragover = (e) => e.preventDefault()
       b.ondrop = (e) => {
         e.preventDefault()
-        const j = Number(e.dataTransfer.getData('text/plain'))
-        if (e.dataTransfer.getData('text/plain') !== '') move(j, i)
+        const raw = e.dataTransfer.getData('application/x-fjord-step')
+        if (/^\d+$/.test(raw)) move(Number(raw), i)
       }
     })
     validate()
   }
   draw()
+  $('#planReset').onclick = () => {
+    plan.splice(0, plan.length, ...structuredClone(initial))
+    if ($('#removeSignatures')) $('#removeSignatures').checked = false
+    draw()
+    $('#steps select').focus()
+  }
+  if ($('#removeSignatures')) $('#removeSignatures').onchange = validate
   $('#rewriteNow').onclick = () => {
+    if (s?.root !== root || s.head !== head) return toast('저장소가 바뀌었습니다.')
+    const removeSignatures = !!$('#removeSignatures')?.checked
     dialog.close()
-    change('rewrite', { id, head, plan }, '커밋 ID가 바뀔 수 있습니다. 이력을 다시 쓸까요?').catch((e) =>
-      toast(e.message),
-    )
+    change(
+      'rewrite',
+      { id, head, onto, plan: plan.map(({ original, ...c }) => c), branch: plan[0].branch, removeSignatures },
+      '커밋 ID가 바뀔 수 있습니다. 이력을 다시 쓸까요?',
+    ).catch((e) => toast(e.message))
   }
 }
 async function hostingView(kind, number, override) {
@@ -1939,13 +2009,10 @@ function splitDiff(source) {
   pane.className = 'split'
   let fileIndex = 0,
     block = 0
-  const candidates = [new Map(), new Map()]
-  const remember = (cell, side, text) => {
-    const key = fileIndex + '\0' + text.slice(1)
-    if (!text.slice(1).trim() || text.length > 4096) return
-    const map = candidates[side]
-    map.set(key, map.has(key) ? null : { cell, block })
-  }
+  let group = 0
+  const candidates = [[], []]
+  const remember = (cell, side, text) =>
+    candidates[side].push({ cell, text: text.slice(1), file: fileIndex, group, row: pane.childElementCount })
   let removed = [],
     added = []
   function append(l, r) {
@@ -1961,12 +2028,14 @@ function splitDiff(source) {
     pane.append(row)
   }
   function flush() {
+    group++
     for (const [a, b] of alignChanges(removed, added)) append(removed[a] || '', added[b] || '')
     removed = []
     added = []
   }
   for (const line of source.split('\n')) {
     if (line.startsWith('diff --git ')) {
+      flush()
       fileIndex++
       block = 0
     }
@@ -1982,16 +2051,14 @@ function splitDiff(source) {
     }
   }
   flush()
-  for (const [key, left] of candidates[0]) {
-    const right = candidates[1].get(key)
-    if (!left || !right || left.block === right.block || key.split('\0')[1].trim().length < 5) continue
+  for (const [left, right] of movedPairs(candidates)) {
     for (const [a, b] of [
       [left.cell, right.cell],
       [right.cell, left.cell],
     ]) {
       a.classList.add('movedLine')
       a.tabIndex = 0
-      a.title = '다른 변경 묶음에서 같은 줄 보기 · Enter'
+      a.title = '같은 내용의 ' + (a === left.cell ? '추가' : '삭제') + ' 위치로 이동 · Enter'
       a.setAttribute('role', 'button')
       a.onclick = () => {
         b.focus({ preventScroll: true })

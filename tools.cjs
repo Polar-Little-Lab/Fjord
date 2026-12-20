@@ -97,6 +97,7 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
   switch (d.op) {
     case 'hookRead':
     case 'hookList':
+    case 'hookToggle':
     case 'hookWrite':
     case 'modulePointer':
     case 'resolveRename':

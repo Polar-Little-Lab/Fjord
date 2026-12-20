@@ -119,6 +119,8 @@ function branchDrop(from, to, x, y) {
   if (to === current) items.push(['predict', '병합 충돌 사전 확인', 'refs/' + from])
   if (!s.progress && !s.changes.some((c) => c.conflict)) {
     if (to === current) items.push(['merge', source.name + ' → ' + target.name + ' 병합', 'refs/' + from])
+    if (from === current && ['heads', 'remotes'].includes(target.type))
+      items.push(['ontoPlan', source.name + ' → ' + target.name + ' 대화형 리베이스…', 'refs/' + to])
     if (from === current) items.push(['rebase', source.name + ' → ' + target.name + ' Rebase', 'refs/' + to])
   }
   popup(items, x, y)

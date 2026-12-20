@@ -243,9 +243,33 @@ async function binaryView(name, mode) {
           ([o, a, b]) => o.toString(16).padStart(8, '0') + '    ' + format(a, b) + '   │   ' + format(b, a),
         )
         .join('\n') +
-      '</pre>',
+      '</pre>' +
+      (mode === 'past'
+        ? ''
+        : '<div class="refFooter"><span class="dim">BOM 없는 UTF-16으로 비교</span>' +
+          grow +
+          ['utf16le', 'utf16be']
+            .map((charset) =>
+              btn(
+                'wideView',
+                null,
+                charset.toUpperCase(),
+                JSON.stringify({
+                  name,
+                  cached: mode === 'cached',
+                  charset,
+                  untracked: mode === 'working' && s.changes.some((f) => f.name === name && f.x === '?'),
+                }),
+              ),
+            )
+            .join('') +
+          '</div>'),
     true,
   )
+}
+extra.wideView = (value) => {
+  const data = JSON.parse(value)
+  return show('diff', data, data.name)
 }
 // Only groups created via the worktree command follow Git membership.
 // Closed tabs stay closed. Manual groups with overlapping paths are independent.
@@ -293,7 +317,11 @@ Object.assign(extra, {
   diffCharset: () =>
     options(
       '비교 인코딩',
-      ['auto', 'utf8', 'cp949', 'shift_jis', 'windows1252'].map((c) => ['decodeDiff', c, c]),
+      ['auto', 'utf8', 'cp949', 'shift_jis', 'windows1252', 'utf16le', 'utf16be'].map((c) => [
+        'decodeDiff',
+        c,
+        c,
+      ]),
     ),
   decodeDiff: (c) =>
     show('diff', { ...viewer.data, charset: c === 'auto' ? undefined : c }, viewer.data.name),
@@ -386,28 +414,26 @@ Object.assign(extra, {
         '인덱스에 이 커밋을 지정할까요? 서브모듈 작업 폴더는 유지됩니다.',
       ),
     ),
-  hooks: async () => {
-    const { hooks, active, history, dir } = await api('hookList')
-    options('저장소 훅 · ' + dir, [
-      ['hookHistory', '실행 기록 · ' + history.length],
-      ...hooks.map((h) => ['editHook', (active.includes(h) ? '●  ' : '＋  ') + h, JSON.stringify([h, dir])]),
-    ])
+  hooks: () => hookCenter(false),
+  hookHistory: () => hookCenter(true),
+  hookToggle: async (v) => {
+    const d = JSON.parse(v)
+    if (
+      confirm(
+        d.name + (d.enable ? ' 훅을 다시 실행하도록 설정할까요?' : ' 훅을 일시 중지할까요?') + '\n' + d.dir,
+      )
+    ) {
+      await api('hookToggle', d)
+      toast(d.name + (d.enable ? ' 재개 완료' : ' 일시 중지 완료'))
+    }
+    await hookCenter(false)
   },
-  hookHistory: async () =>
-    simple(
-      '최근 실행 · 현재 세션',
-      (await api('hookList')).history
-        .map((x) =>
-          [new Date(x.time).toLocaleString(), x.operation, x.hook, x.ms + 'ms', 'exit ' + x.code].join('   '),
-        )
-        .join('\n') || '커밋·원격 작업에서 실행한 훅이 없습니다.',
-    ),
   editHook: async (v) => {
     const [name, dir] = JSON.parse(v)
     const previous = await api('hookRead', { name, dir })
     modal(
       name,
-      '<p>저장하면 Git이 실행할 수 있는 로컬 스크립트가 됩니다. 이 저장소의 다른 워크트리에도 적용됩니다.</p><textarea class="codeEdit" spellcheck="false"></textarea><button id="writeHook" class="primary">저장 및 활성화</button>',
+      '<p>저장하면 Git이 실행할 수 있는 로컬 스크립트가 됩니다. 이 저장소의 다른 워크트리에도 적용됩니다.</p><textarea class="codeEdit" spellcheck="false"></textarea><div class="flex formActions"><button data-a="hooks">훅 목록</button><span class="grow"></span><button id="writeHook" class="primary">저장 및 활성화</button></div>',
       true,
     )
     $('.codeEdit').value = previous ?? '#!/bin/sh\n'
@@ -791,3 +817,122 @@ window.onFjordCommit?.((id) => {
   }
   document.body.append(box)
 })
+extra.historyBackups = async () => {
+  const entries = await api('historyBackups')
+  if (!entries.length) return toast('이 저장소의 이력 편집 백업이 없습니다.')
+  options(
+    '편집 전 이력 · 새 브랜치로 복구',
+    entries.map(([ref, id, title]) => [
+      'recoverHistory',
+      new Date(Number(ref.split('/').pop().split('-')[0])).toLocaleString() +
+        ' · ' +
+        id.slice(0, 8) +
+        ' · ' +
+        title,
+      JSON.stringify([ref, id]),
+    ]),
+  )
+}
+extra.recoverHistory = async (v) => {
+  const [value, id] = JSON.parse(v)
+  const root = s.root
+  const result = await form(
+    '기존 브랜치를 유지하고 복구',
+    [['name', '새 브랜치 이름', 'recovered/' + id.slice(0, 8)]],
+    '브랜치 생성',
+  )
+  if (result && s?.root === root) await change('recoverHistory', { value, id, name: result.name })
+}
+async function hookCenter(log) {
+  const root = s.root
+  const { states, history, dir } = await api('hookList')
+  if (s?.root !== root) return
+  const statuses = {
+    active: '활성',
+    paused: '일시 중지',
+    inactive: '권한 없음',
+    empty: '미등록',
+    blocked: '경로 확인',
+  }
+  modal(
+    'Git 훅',
+    `<div class="reference hookCenter">
+ <div class="flex"><button data-a="hooks" aria-pressed="${!log}">훅 관리</button><button data-a="hookHistory" aria-pressed="${log}">실행 기록 · ${history.length}</button>${grow}<button data-a="copy" data-v="${esc(dir)}" title="${esc(dir)}">경로 복사</button></div>
+ <div class="refControls"><input id="hookFilter" type="search" aria-label="훅 검색" placeholder="훅 이름 또는 작업 검색"><select aria-label="상태" id="hookScope"><option value="">모든 상태</option>${Object.entries(
+   log ? { ok: '성공', failed: '실패' } : statuses,
+ )
+   .map(([key, label]) => '<option value="' + key + '">' + label + '</option>')
+   .join('')}</select></div>
+ <div class="refTable" tabindex="0"><table><thead><tr>${(log ? ['실행 시각', '작업', '훅', '소요 시간', '종료 코드'] : ['훅', '상태', '최근 결과', '작업']).map((t) => '<th>' + t + '</th>').join('')}</tr></thead><tbody></tbody></table></div>
+ <div class="refFooter"><span class="ell" title="${esc(dir)}">${log ? '현재 앱 세션의 최근 실행 100건' : esc(dir)}</span>${grow}<span role="status"></span></div></div>`,
+    true,
+  )
+  const input = $('#hookFilter'),
+    scope = $('#hookScope')
+  function draw() {
+    const needle = input.value.trim().toLowerCase()
+    const items = (log ? history : states).filter(
+      (r) =>
+        (r.hook + ' ' + (r.operation || '')).toLowerCase().includes(needle) &&
+        (!scope.value || scope.value === (log ? (r.code === 0 ? 'ok' : 'failed') : r.state)),
+    )
+    const badge = (x) =>
+      !x
+        ? '—'
+        : '<span class="' +
+          (x.code === 0 ? 'hot' : 'hookFail') +
+          '">' +
+          (x.code === 0 ? '성공' : '실패') +
+          ' · ' +
+          esc(x.code ?? '?') +
+          '</span>'
+    $('.hookCenter tbody').innerHTML =
+      items
+        .map((row) => {
+          const name = row.hook
+          if (log)
+            return (
+              '<tr><td>' +
+              esc(new Date(row.time).toLocaleString()) +
+              '</td><td>' +
+              esc(row.operation) +
+              '</td><td>' +
+              esc(name) +
+              '</td><td>' +
+              row.ms +
+              ' ms</td><td>' +
+              badge(row) +
+              '</td></tr>'
+            )
+          const state = row.state
+          const edit = ['paused', 'blocked'].includes(state)
+            ? ''
+            : btn('editHook', null, state === 'empty' ? '추가' : '편집', JSON.stringify([name, dir]))
+          const toggle = ['active', 'paused'].includes(state)
+            ? btn(
+                'hookToggle',
+                null,
+                state === 'active' ? '일시 중지' : '재개',
+                JSON.stringify({ name, dir, enable: state === 'paused', token: row.token }),
+              )
+            : ''
+          return (
+            '<tr><td><code>' +
+            esc(name) +
+            '</code></td><td>' +
+            statuses[state] +
+            '</td><td>' +
+            badge(history.find((r) => r.hook === name)) +
+            '</td><td>' +
+            edit +
+            toggle +
+            '</td></tr>'
+          )
+        })
+        .join('') || '<tr><td colspan="5" class="dim">표시할 항목이 없습니다.</td></tr>'
+    $('.hookCenter [role=status]').textContent = items.length + '건'
+  }
+  input.oninput = scope.onchange = draw
+  draw()
+  input.focus()
+}

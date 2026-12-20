@@ -169,7 +169,7 @@ dialog:has(#steps) {
   flex-wrap: wrap;
 }
 #steps select {
-  flex: 0 0 122px;
+  flex: 0 0 184px;
 }
 #steps .ell {
   flex: 1;
@@ -1183,11 +1183,15 @@ dialog[open]:has(#forecastRows) {
   table-layout: fixed;
 }
 #forecastRows th:first-child {
-  width: 31%;
+  width: 62px;
+}
+#forecastRows th:nth-child(3) {
+  width: 19%;
 }
 #forecastRows th:nth-child(2) {
-  width: 21%;
+  width: 28%;
 }
+
 #forecastRows td {
   overflow-wrap: anywhere;
 }
@@ -1459,4 +1463,98 @@ article details.folder > summary:hover {
   .searchReview kbd {
     display: none;
   }
+}
+#steps textarea {
+  flex: 1 1 100%;
+  width: 100%;
+  resize: vertical;
+  padding: 10px 12px;
+  line-height: 1.5;
+  min-height: 84px;
+}
+#steps div[draggable='false'] {
+  cursor: default;
+}
+.hookCenter .flex button,
+.hookCenter td button {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 5px;
+}
+.hookCenter .flex [aria-pressed='true'],
+.hookCenter td button {
+  background: var(--sel);
+  color: var(--hot);
+}
+.hookCenter td button + button {
+  margin-left: 8px;
+}
+.hookCenter .hookFail {
+  color: #fa907e;
+}
+body.light .hookCenter .hookFail {
+  color: #ac2f21;
+}
+.hookCenter .refTable {
+  flex: 1;
+}
+.hookCenter .refFooter span:first-child {
+  max-width: 80%;
+}
+#steps [data-operation='drop'] .ell {
+  text-decoration: line-through;
+  color: var(--hot);
+}
+#steps [data-operation='reword'] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#steps [data-operation='fixup'] .ell,
+#steps [data-operation='squash'] .ell {
+  padding-left: 16px;
+}
+.ontoSummary {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#steps [draggable='false'] > .dim {
+  flex: 0 0 56px;
+}
+.forecastBadge {
+  font-size: 11px;
+  flex-shrink: 0;
+  color: var(--muted);
+  padding-inline: 4px;
+}
+.forecastBadge.danger {
+  color: var(--hot);
+}
+#forecastRows input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+.membershipEditor {
+  max-width: 540px;
+  margin: auto;
+  padding: 18px 24px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.membershipEditor h3 {
+  margin: 0 0 14px;
+}
+.membershipEditor input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.membershipEditor .formActions {
+  margin-top: 18px;
+}
+.membershipEditor [role='alert'] {
+  color: var(--hot);
 }

@@ -310,6 +310,7 @@ async function conflict(name) {
 
 function mergeForecast(single) {
   const { root, head, branch, refs } = s
+  const followed = new Set(pref.forecastByRepo?.[root] || [])
   const candidates = refs.filter(
     (r) => ['heads', 'remotes'].includes(r.type) && !r.symbolic && !(r.type === 'heads' && r.name === branch),
   )
@@ -319,7 +320,7 @@ function mergeForecast(single) {
       esc(branch) +
       ' (' +
       esc(head.slice(0, 8)) +
-      ')　저장된 커밋끼리 비교합니다. 미커밋 변경은 포함되지 않습니다.</p>' +
+      ')　저장된 커밋끼리 비교합니다. 미커밋 변경은 포함되지 않습니다. 자동 검사할 브랜치를 선택하면 커밋 변경 시 사이드바에 결과를 표시합니다.</p>' +
       '<div class="refControls"><input type="search" id="forecastQuery" placeholder="브랜치 또는 충돌 파일 검색" aria-label="브랜치 또는 충돌 파일 검색"><select id="forecastScope" aria-label="검사 범위">' +
       (single ? '<option value="single">선택한 브랜치</option>' : '') +
       '<option value="heads">로컬</option><option value="remotes">원격 추적</option><option value="all">전체</option></select><button id="forecastOnly" aria-pressed="false">충돌만</button></div>' +
@@ -354,11 +355,17 @@ function mergeForecast(single) {
       list.length + ' / ' + total + '개 검사 · 충돌 ' + conflicts + '개 · 확인 불가 ' + errors + '개'
     run.textContent = active ? '검사 중지' : '다시 검사'
     table.innerHTML = subset.length
-      ? '<table><thead><tr><th>브랜치</th><th>병합 결과</th><th>예상 충돌 파일 · 클릭하여 비교</th></tr></thead><tbody>' +
+      ? '<table><thead><tr><th>자동</th><th>브랜치</th><th>병합 결과</th><th>예상 충돌 파일 · 클릭하여 비교</th></tr></thead><tbody>' +
         subset
           .map(
             (r) =>
-              '<tr><td>' +
+              '<tr><td><input type="checkbox" data-follow="' +
+              esc(r.name) +
+              '" aria-label="' +
+              esc(r.name) +
+              ' 자동 검사" ' +
+              (followed.has(r.name) ? 'checked' : '') +
+              '></td><td>' +
               esc(r.name.replace(/^refs\/(heads|remotes)\//, '')) +
               '</td><td>' +
               (r.error
@@ -407,6 +414,18 @@ function mergeForecast(single) {
       }
     }
   }
+  table.onchange = (e) => {
+    const name = e.target.dataset.follow
+    if (!name || s?.root !== root) return
+    if (e.target.checked) followed.add(name)
+    else followed.delete(name)
+    pref.forecastByRepo ??= {}
+    pref.forecastByRepo[root] = [...followed].filter((n) =>
+      refs.some((r) => 'refs/' + r.type + '/' + r.name === n),
+    )
+    persist()
+    followForecasts()
+  }
   input.oninput = draw
   only.onclick = () => {
     only.setAttribute('aria-pressed', String(only.getAttribute('aria-pressed') !== 'true'))
@@ -421,4 +440,75 @@ function mergeForecast(single) {
   }
   input.focus()
   inspect()
+}
+
+// Opt-in per repository. Only inspect locally available commits, never fetch here.
+let forecastCache = { key: '', results: new Map() }
+function followForecasts() {
+  if (!s?.head || typeof pref === 'undefined') return
+  const { root, head, refs, branch } = s
+  const tracked = pref.forecastByRepo?.[root] || []
+  const targets = tracked.length
+    ? refs
+        .filter(
+          (r) =>
+            tracked.includes('refs/' + r.type + '/' + r.name) &&
+            !r.symbolic &&
+            !(r.type === 'heads' && r.name === branch),
+        )
+        .map((r) => ['refs/' + r.type + '/' + r.name, r.id])
+    : []
+  const key = JSON.stringify([root, head, targets])
+  function paint() {
+    if (s?.root !== root || s.head !== head || forecastCache.key !== key) return
+    for (const row of $$('aside .refEntry')) {
+      const parent = row.querySelector('[data-a=ref]')
+      if (!parent) continue
+      parent.querySelector('.forecastBadge')?.remove()
+      const result = forecastCache.results.get('refs/' + row.dataset.key)
+      if (!result) continue
+      const badge = document.createElement('small')
+      const count = result.files?.length
+      badge.className = 'forecastBadge' + (count ? ' danger' : '')
+      badge.textContent = result.error ? '?' : count ? '⚠ ' + count : '✓'
+      badge.title = result.error
+        ? '충돌 확인 불가'
+        : count
+          ? '예상 충돌 ' + count + '개 · ' + result.files.slice(0, 3).join(', ')
+          : '예상 충돌 없음'
+      badge.setAttribute('aria-label', badge.title)
+      parent.append(badge)
+    }
+  }
+  if (key === forecastCache.key) {
+    if (targets.length) paint()
+    return
+  }
+  const current = (forecastCache = { key, results: new Map() })
+  paint()
+  if (!targets.length) return
+  const names = targets.map((pair) => pair[0])
+  async function checkAll() {
+    const rows = []
+    for (let i = 0; i < names.length; i += 12) {
+      if (current !== forecastCache || s?.root !== root || s.head !== head) break
+      rows.push(...(await api('predictMany', { root, head, names: names.slice(i, i + 12) })))
+    }
+    return rows
+  }
+  checkAll()
+    .then(
+      (rows) => {
+        for (const [name, id] of targets) {
+          const row = rows.find((r) => r.name === name)
+          current.results.set(name, row?.id === id && row.head === head ? row : { error: true })
+        }
+      },
+      () => {
+        for (const name of names) current.results.set(name, { error: true })
+      },
+    )
+    .then(() => {
+      if (current === forecastCache) paint()
+    })
 }

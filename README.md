@@ -1,10 +1,19 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC8](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.8)입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 설치 파일은 [GitHub Releases](https://github.com/Polar-Little-Lab/Fjord/releases)에서 확인하세요. 이 개발 브랜치의 변경 사항은 [RC8 빌드](https://github.com/Polar-Little-Lab/Fjord/actions/runs/50639644250)에 포함되어 있지 않습니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
+
+## RC8 이후 개발 브랜치
+
+- 현재 브랜치를 다른 로컬 또는 원격 추적 브랜치로 끌고 [대화형 리베이스](docs/onto-plan.png)를 선택하세요. 순서 변경, 메시지 본문 편집, 합치기와 제외를 지원합니다. 초기화하면 편집 전 순서와 메시지를 복원합니다.
+- 병합이 포함된 이력은 기준 커밋의 우클릭 메뉴에서 [메시지만 편집](docs/edit-merge.png)합니다. 다시 쓰는 커밋의 서명은 보존할 수 없습니다. 이 모드에서는 커밋 훅을 실행하지 않습니다. 이전 이력은 **편집 전 이력 복구**에서 새 브랜치로 열 수 있습니다.
+- [병합 사전 검사](docs/forecast.png)에서 자동 열을 체크하면 현재 브랜치나 선택한 참조가 변경될 때 사이드바에 충돌 파일 수를 표시합니다. 원격 추적 참조 갱신은 Fetch가 필요합니다.
+- [훅 관리](docs/hook-table.png)에서 저장소 훅을 일시 중지하거나 재개할 수 있습니다. [실행 기록](docs/hook-history.png)은 현재 세션에서 앱이 추적한 최근 100건의 작업, 소요 시간, 종료 코드를 표시합니다. 중지하면 훅 파일 이름에 `.fjord-disabled`가 붙습니다. 버전 관리 중인 훅 경로라면 작업 폴더 변경 사항도 확인하세요.
+- 새 UTF-16 파일의 일부 줄을 스테이징하거나 해제할 수 있습니다. BOM이 없으면 바이트 비교 또는 인코딩 메뉴에서 LE와 BE를 직접 선택하세요. 좌우 비교에서는 인접한 줄을 이용해 위치가 바뀐 블록을 찾습니다.
+- [조직 및 팀 역할 변경](docs/team-role-dark.png)은 GitHub.com에서 해당 멤버를 관리할 권한이 있는 계정으로 실행하세요. 적용 전 현재 계정, 기존 역할과 대상 아이디를 확인합니다. 조직 소유자는 조직 전체를 관리할 수 있습니다. 화면 테스트는 모의 응답을 사용하며 실제 멤버를 변경하지 않습니다.
 
 ## RC8 변경 사항
 
@@ -145,4 +154,4 @@ Linux에서 node-pty를 빌드하려면 Python 3, make, C++ 컴파일러가 필�
 - `npm run test:desktop` — 설치한 Electron에서 저장소 열기·터미널·재시작 복원을 검사합니다. FJORD_BINARY로 패키징된 실행 파일을 지정할 수 있습니다.
 - [CI 실행 내역](https://github.com/Polar-Little-Lab/Fjord/actions) · [남은 구현과 검증](ROADMAP.md) · [아이콘 라이선스](LICENSE-lucide)
 
-실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC7 배포 절차와 검증 항목](RC7.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.
+실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC8 검증 항목](RC8.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.

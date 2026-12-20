@@ -243,7 +243,10 @@ function organizationDirectory() {
                   '" data-kind="people">멤버 보기</button>'
                 : current.kind === 'teams'
                   ? '<button data-index="' + i + '" data-kind="members">멤버 보기</button>'
-                  : btn('copy', 'Copy', '아이디 복사', r.name)) +
+                  : btn('copy', 'Copy', '아이디 복사', r.name) +
+                    (r.inherited || r.type !== 'User'
+                      ? ''
+                      : '<button data-index="' + i + '" data-kind="changeRole">역할 변경</button>')) +
               '</td></tr>',
           )
           .join('') +
@@ -256,11 +259,79 @@ function organizationDirectory() {
       const b = e.target.closest('[data-index]')
       if (!b) return
       const r = filtered[b.dataset.index]
+      if (b.dataset.kind === 'changeRole') return editRole(r, b)
       load(b.dataset.kind, current.org || r.name, r.slug, r.name)
+    }
+  }
+  async function editRole(r, button) {
+    const { kind, org, team, label } = current
+    const params = { org, team: kind === 'members' ? team : undefined, login: r.name }
+    const id = request
+    const live = () => request === id && table.isConnected && dialog.open && s?.root === root
+    button.disabled = true
+    try {
+      const { actor, role: previous } = await api('membershipRead', params)
+      if (!live() || !button.isConnected) return
+      const next = previous === 'member' ? (params.team ? 'maintainer' : 'admin') : 'member'
+      const names = { admin: '조직 소유자', maintainer: '팀 관리자', member: '멤버' }
+      const box = document.createElement('div')
+      box.className = 'membershipEditor'
+      box.innerHTML =
+        '<h3>' +
+        esc(org + (params.team ? ' / ' + label : '')) +
+        ' · ' +
+        esc(r.name) +
+        '</h3><p>' +
+        names[previous] +
+        ' → <strong>' +
+        names[next] +
+        '</strong></p><p class="dim">' +
+        esc(actor) +
+        ' 계정으로 GitHub에 즉시 적용됩니다.' +
+        (next === 'admin' ? ' 조직 전체에 대한 관리 권한을 부여합니다.' : '') +
+        '</p><label>확인하려면 ' +
+        esc(r.name) +
+        ' 입력<input aria-label="사용자 아이디 확인" autocomplete="off"></label><div class="flex formActions">' +
+        grow +
+        '<button id="roleCancel">취소</button><button class="primary" id="roleApply" disabled>역할 변경 적용</button></div><p role="alert" hidden></p>'
+      table.replaceChildren(box)
+      input.disabled = roles.disabled = true
+      const check = box.querySelector('input'),
+        apply = box.querySelector('#roleApply'),
+        cancel = box.querySelector('#roleCancel')
+      check.oninput = () => (apply.disabled = check.value !== r.name)
+      cancel.onclick = () => {
+        roles.disabled = input.disabled = false
+        draw()
+        input.focus()
+      }
+      apply.onclick = async () => {
+        if (!live() || !box.isConnected || check.value !== r.name || apply.disabled) return
+        apply.disabled = check.disabled = cancel.disabled = true
+        try {
+          await api('membershipChange', { ...params, actor, previous, role: next, confirmed: check.value })
+          if (!live()) return
+          toast(r.name + ' · ' + names[next] + ' 역할을 적용했습니다.')
+          roles.value = ''
+          await load(kind, org, team, label, true)
+        } catch (e) {
+          cancel.disabled = false
+          cancel.textContent = '목록으로'
+          const error = box.querySelector('[role=alert]')
+          error.hidden = false
+          error.textContent = e.message
+        }
+      }
+      check.focus()
+    } catch (e) {
+      if (live()) status.textContent = e.message
+    } finally {
+      button.disabled = false
     }
   }
   async function load(kind, org, team, label, retry = false) {
     const id = ++request
+    roles.disabled = false
     current = { kind, org, team, label }
     if (!retry) input.value = ''
     rows = []
@@ -306,6 +377,11 @@ function organizationDirectory() {
   $('#directoryReload').onclick = () => load(current.kind, current.org, current.team, current.label, true)
   dialog.onkeydown = (e) => {
     if (e.isComposing || e.key !== 'Escape') return
+    if ($('#roleCancel')) {
+      e.preventDefault()
+      $('#roleCancel').click()
+      return
+    }
     if (input.value && !input.disabled) {
       e.preventDefault()
       input.value = ''

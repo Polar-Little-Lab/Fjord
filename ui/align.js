@@ -87,3 +87,40 @@ function alignChanges(left, right) {
   return pairs.reverse()
 }
 if (typeof module !== 'undefined') module.exports = alignChanges
+
+// Match the longest unambiguous runs first. Leave duplicate runs without a unique context alone.
+function movedPairs(sides) {
+  const pairs = [],
+    used = new Set()
+  for (const width of [4, 3, 2, 1]) {
+    const maps = sides.map((lines) => {
+      const map = new Map()
+      for (let i = 0; i + width <= lines.length; i++) {
+        const first = lines[i],
+          last = lines[i + width - 1]
+        if (first.file !== last.file || first.group !== last.group) continue
+        const part = lines.slice(i, i + width)
+        if (part.some((l) => l.text.length > 4096)) continue
+        const value = part.map((l) => l.text).join('\n')
+        if (value.trim().length < 5) continue
+        const key = first.file + '\0' + value
+        map.set(key, map.has(key) ? -1 : i)
+      }
+      return map
+    })
+    for (const [key, i] of maps[0]) {
+      const j = maps[1].get(key)
+      if (i < 0 || j === undefined || j < 0) continue
+      for (let k = 0; k < width; k++) {
+        const a = sides[0][i + k],
+          b = sides[1][j + k]
+        if (used.has(a) || used.has(b) || a.row === b.row || !a.text.trim()) continue
+        used.add(a)
+        used.add(b)
+        pairs.push([a, b])
+      }
+    }
+  }
+  return pairs
+}
+if (typeof module !== 'undefined') module.exports.movedPairs = movedPairs

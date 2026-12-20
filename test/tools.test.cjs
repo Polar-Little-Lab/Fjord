@@ -828,3 +828,222 @@ for (const keep of ['ours', 'theirs', 'both'])
     assert.equal((await g('ls-files')).trim(), keep === 'both' ? 'left.txt\nright.txt' : plan[keep])
     await assert.rejects(resolve())
   })
+
+for (const charset of ['utf16le', 'utf16be'])
+  for (const prefix of ['', '\ufeff']) {
+    test('partial new file and reverse preserve ' + charset + ' BOM=' + !!prefix, async (t) => {
+      const { cmd, root, g } = await setup(t)
+      const name = 'new file.txt'
+      const encode = (s) => require('iconv-lite').encode(prefix + s, charset)
+      const file = path.join(root, name)
+      const content = encode('alpha\r\n한글\r\n마지막')
+      await fs.writeFile(file, content)
+      const opts = prefix ? {} : { charset }
+      const part = async (flags) => ({
+        name,
+        index: 0,
+        ...flags,
+        ...(await cmd('diffText', { name, ...opts, ...flags })),
+      })
+      const first = await part({ untracked: true })
+      assert.ok(first.token)
+      await cmd('hunk', { ...first, lines: [0] })
+      const index = () => git(root, ['show', ':' + name], '', [0], {}, undefined, true)
+      assert.deepEqual(await index(), encode('alpha\r\n'))
+      await cmd('hunk', await part({}))
+      assert.deepEqual(await index(), content)
+      await cmd('hunk', await part({ cached: true }))
+      assert.equal(await g('ls-files', '--', name), '')
+      assert.deepEqual(await fs.readFile(file), content)
+      await cmd('undo')
+      assert.deepEqual(await index(), content)
+    })
+  }
+
+test('edit merge messages with fixed parents and restore via a separate branch', async (t) => {
+  const { cmd, g, root } = await setup(t)
+  const id = (await g('rev-parse', 'HEAD')).trim()
+  for (const name of ['topic', 'main']) {
+    if (name === 'topic') await g('switch', '-c', name)
+    else await g('switch', 'main')
+    await fs.writeFile(path.join(root, name), name)
+    await g('add', name)
+    await g('commit', '-m', name, '-m', 'body')
+  }
+  await g('merge', '--no-ff', 'topic', '-m', 'combined')
+  const head = (await g('rev-parse', 'HEAD')).trim()
+  const plan = await cmd('plan', { id })
+  assert.equal(plan.at(-1).parents, 2)
+  const branch = plan[0].branch
+  const apply = () => cmd('rewrite', { id, head, plan, branch })
+  plan[0].action = 'drop'
+  await assert.rejects(apply(), /순서/)
+  plan[0].action = 'reword'
+  plan[0].message = plan[0].original + '\n\nnew'
+  plan.at(-1).action = 'reword'
+  plan.at(-1).message = '병합 변경'
+  await g('switch', '-c', 'another')
+  await assert.rejects(apply(), /브랜치/)
+  await g('switch', 'main')
+  const result = await apply()
+  assert.equal((await g('show', '-s', '--format=%s', 'HEAD')).trim(), '병합 변경')
+  assert.equal(await g('diff', head, 'HEAD'), '')
+  assert.equal((await g('show', '-s', '--format=%P', 'HEAD')).trim().split(' ').length, 2)
+  assert.equal((await cmd('historyBackups'))[0][1], head)
+  await cmd('recoverHistory', { value: result.backup, id: head, name: 'old' })
+  assert.equal((await g('rev-parse', 'old')).trim(), head)
+  assert.equal((await g('rev-parse', 'HEAD')).trim(), result.head)
+  await assert.rejects(apply())
+})
+test('pause and resume hooks, refuse stale or colliding targets and trace checkout failures', async (t) => {
+  const { root, g, cmd } = await setup(t)
+  const name = 'post-checkout',
+    value = '#!/bin/sh\nexit 1\n'
+  await cmd('hookWrite', { name, value, previous: null })
+  const { dir, states } = await cmd('hookList')
+  const token = states.find((s) => s.hook === name).token
+  const toggle = (enable, hash = token) => cmd('hookToggle', { name, dir, token: hash, enable })
+  await assert.rejects(toggle(false, 'stale'))
+  await toggle(false)
+  await g('switch', '-c', 'side')
+  const hook = path.join(dir, name)
+  await fs.writeFile(hook, 'replacement')
+  await assert.rejects(toggle(true))
+  assert.equal(await fs.readFile(hook, 'utf8'), 'replacement')
+  await fs.unlink(hook)
+  await toggle(true)
+  await assert.rejects(cmd('switch', { name: 'main' }))
+  const { history } = await cmd('hookList')
+  assert.ok(history.some((x) => x.hook === name && x.code === 1 && x.operation === 'switch'))
+  assert.equal(await fs.readFile(hook, 'utf8'), value)
+})
+test('interactive branch rebase validates both branch tips, supports multiline editing and preserves target', async (t) => {
+  const { g, cmd, root } = await setup(t)
+  await g('branch', 'feature')
+  await fs.writeFile(path.join(root, 'base'), 'main')
+  await g('add', '.')
+  await g('commit', '-m', 'base')
+  const id = (await g('rev-parse', 'HEAD')).trim(),
+    onto = 'refs/heads/main'
+  await g('switch', 'feature')
+  await fs.writeFile(path.join(root, 'feature'), 'feature')
+  await g('add', '.')
+  await g('commit', '-m', 'subject', '-m', '본문\n두 줄')
+  const plan = await cmd('plan', { id, onto })
+  assert.equal(plan[0].original, 'subject\n\n본문\n두 줄')
+  plan[0].action = 'reword'
+  plan[0].message = plan[0].original.replace('subject', 'updated')
+  const head = plan[0].id,
+    apply = () => cmd('rewrite', { id, onto, plan, head, branch: plan[0].branch })
+  await g('branch', '-f', 'main', 'HEAD^')
+  await assert.rejects(apply(), /대상/)
+  await g('branch', '-f', 'main', id)
+  await g('switch', '-c', 'same-tip')
+  await assert.rejects(apply(), /브랜치/)
+  await g('switch', 'feature')
+  await apply()
+  assert.equal((await g('rev-parse', 'HEAD^')).trim(), id)
+  assert.equal((await g('show', '-s', '--format=%B', 'HEAD')).trim(), plan[0].message)
+  assert.equal((await g('rev-parse', 'main')).trim(), id)
+  assert.equal(await g('show', 'HEAD:base'), 'main')
+})
+test(
+  'Linux watches cover populated moves and release nested handles on removal and close',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-watcher-'))
+    t.after(() => fs.rm(dir, { recursive: true, force: true }))
+    const root = path.join(dir, 'root'),
+      src = path.join(dir, 'source'),
+      dest = path.join(root, 'imported')
+    await fs.mkdir(root)
+    await fs.mkdir(path.join(src, 'b', 'c'), { recursive: true })
+    await fs.mkdir(path.join(src, 'node_modules', 'ignored'), { recursive: true })
+    await fs.symlink(dir, path.join(src, 'outside'))
+    let seen = 0
+    const watcher = require('../workspace-watch.cjs')(root, () => seen++)
+    t.after(() => watcher.close())
+    async function until(check) {
+      for (let i = 0; i < 200; i++) {
+        if (check()) return
+        await new Promise((r) => setTimeout(r, 20))
+      }
+      assert.ok(check(), 'watcher timeout: ' + watcher.size)
+    }
+    await until(() => watcher.size === 1)
+    await fs.rename(src, dest)
+    await until(() => watcher.size === 4)
+    seen = 0
+    await fs.writeFile(path.join(dest, 'b', 'c', 'nested'), 'changed')
+    await until(() => seen > 0)
+    await fs.rename(dest, src)
+    await until(() => watcher.size === 1)
+    watcher.close()
+    assert.equal(watcher.size, 0)
+  },
+)
+test('moved lines match swapped blocks by repeated surrounding lines but never join unrelated files', () => {
+  const { movedPairs } = require('../ui/align.js')
+  const make = (lines, file = 1, group = 1) => lines.map((text, row) => ({ text, row, file, group }))
+  const a = ['begin()', 'alpha()', 'end()'],
+    b = ['begin()', 'beta()', 'end()']
+  const left = make(a.concat(b)),
+    right = make(b.concat(a))
+  const pairs = movedPairs([left, right])
+  assert.equal(pairs.length, 6)
+  assert.ok(pairs.every(([x, y]) => x.text === y.text && Math.abs(x.row - y.row) === 3))
+  assert.equal(movedPairs([left, make(b.concat(a), 2)]).length, 0)
+  assert.equal(movedPairs([left, make(a.concat(b))]).length, 0)
+  const repeated = [...make(a), ...make(a, 1, 2)]
+  assert.equal(movedPairs([repeated, repeated.map((r) => ({ ...r, row: r.row + 10 }))]).length, 0)
+})
+test('role change requires matching actor, active membership, explicit user and previous role', async () => {
+  const membership = require('../membership.cjs')
+  for (const team of ['desktop', undefined]) {
+    const calls = []
+    let state = 'active'
+    const invoke = async (bin, args) => {
+      calls.push(args)
+      assert.equal(bin, 'gh')
+      assert.deepEqual(args.slice(0, 3), ['api', '--hostname', 'github.com'])
+      return {
+        stdout: JSON.stringify(
+          args[3] === 'user'
+            ? { login: 'actor' }
+            : { state, role: args.includes('PUT') ? args.at(-1).slice(5) : 'member' },
+        ),
+      }
+    }
+    const d = { org: 'Northwind', login: 'Polar', team, op: 'membershipRead' }
+    assert.deepEqual(await membership('.', d, invoke), { actor: 'actor', role: 'member' })
+    Object.assign(d, {
+      op: 'membershipChange',
+      role: team ? 'maintainer' : 'admin',
+      actor: 'actor',
+      previous: 'member',
+      confirmed: 'Polar',
+    })
+    for (const delta of [
+      { actor: 'changed' },
+      { confirmed: '' },
+      { login: 'actor' },
+      { org: '../unsafe' },
+      { previous: 'admin' },
+      { team: '../one' },
+      { role: team ? 'admin' : 'maintainer' },
+    ])
+      await assert.rejects(membership('.', { ...d, ...delta }, invoke))
+    state = 'pending'
+    await assert.rejects(membership('.', d, invoke))
+    assert.equal(calls.filter((c) => c.includes('PUT')).length, 0)
+    state = 'active'
+    assert.equal((await membership('.', d, invoke)).role, d.role)
+    assert.deepEqual(calls.at(-1).slice(3), [
+      'orgs/Northwind' + (team ? '/teams/' + team : '') + '/memberships/Polar',
+      '--method',
+      'PUT',
+      '-f',
+      'role=' + d.role,
+    ])
+  }
+})
