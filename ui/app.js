@@ -951,6 +951,11 @@ function palette() {
   }
   input.oninput()
 }
+function toggleLayout(a) {
+  document.body.classList.toggle(a === 'compact' ? a : a + 'off')
+  localStorage.fjordLayout = JSON.stringify([...document.body.classList].filter((k) => k !== 'home'))
+  if ($('#scroll')) rows()
+}
 async function act(a, v = '', x, y) {
   if (waiting) return
   if (typeof extra !== 'undefined' && Object.hasOwn(extra, a)) {
@@ -1033,9 +1038,7 @@ async function act(a, v = '', x, y) {
       y,
     )
   if (['left', 'right', 'compact'].includes(a)) {
-    document.body.classList.toggle(a === 'compact' ? a : a + 'off')
-    localStorage.fjordLayout = JSON.stringify([...document.body.classList].filter((k) => k !== 'home'))
-    if ($('#scroll')) rows()
+    toggleLayout(a)
     return
   }
   if (!s) return

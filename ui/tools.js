@@ -55,6 +55,7 @@ function extendMenu(items, a, v) {
 function modal(title, body, wide = false) {
   if (dialog.open) dialog.close()
   dialog.onclose = null
+  dialog.onkeydown = null
   dialog.classList.toggle('wide', wide)
   dialog.setAttribute('aria-label', title)
   dialog.innerHTML =
@@ -228,46 +229,192 @@ async function conflict(name) {
   }
 }
 function settings() {
-  options('환경설정', [
-    ['language', '한국어 / English · 주 화면'],
-    ['theme', '테마 · ' + (pref.light ? '밝게' : '어둡게')],
-    ['zoom', '화면 배율'],
-    ['density', '그래프 행 간격'],
-    ['toggleWatch', '외부 변경 감지 · ' + (pref.noWatch ? '꺼짐' : '켜짐')],
-    ['fetchInterval', '자동 Fetch 주기 · ' + (pref.fetch || 0) + '분'],
-    ['restoreTabs', '시작 시 탭 복원 · ' + (pref.restore ? '켜짐' : '꺼짐')],
-    ['left', '좌측 패널 토글'],
-    ['right', '우측 패널 토글'],
-    ['compact', '그래프 열 간소화'],
-    ['integrations', '외부 서비스 연동'],
-    ['profiles', '작성자 프로필 관리'],
-    ['chooseCLI', '저장소별 GitHub · GitLab CLI 설정'],
-    ['shellOptions', '터미널 셸 선택'],
-    ['version', 'Fjord 버전 정보'],
-    ['shortcuts', '추가 단축키 설정'],
-    ...(s ? [['checkUpdate', 'GitHub 업데이트 확인']] : []),
-    ['diagnostics', '시스템 정보'],
-    ['keys', '키보드 단축키'],
-    ...(s
-      ? [
-          ['user.name', '저장소 작성자 이름'],
-          ['user.email', '저장소 이메일'],
-          ['commit.gpgsign', '커밋 서명 설정'],
-          ['ssh', 'SSH 키 경로 지정'],
-          ['sshReset', 'SSH 기본값 복원'],
-          ['signkey', '서명 키 지정'],
-          ['template', '커밋 메시지 템플릿'],
-          ['hooks', 'Git 훅 관리 · 실행 기록'],
-          ['predictMany', '여러 브랜치 충돌 검사'],
-          ['treeGroup', '워크트리 탭 그룹 열기'],
-          ['accountCenter', 'GitHub · GitLab 계정'],
-          ['prStacks', 'PR 스택 관리'],
-          ['sparse', 'Sparse Checkout 경로'],
-          ['sparseOff', 'Sparse Checkout 해제'],
-          ['backups', '파일 복구본'],
-        ]
-      : []),
-  ])
+  const groups = [
+    [
+      'LayoutGrid',
+      '화면 및 동작',
+      [
+        ['theme', '밝은 테마', !!pref.light],
+        ['language', '주 화면 언어', pref.english ? 'English' : '한국어'],
+        ['zoom', '화면 배율', (pref.zoom || 100) + '%'],
+        ['density', '그래프 행 간격', (pref.density || 32) + ' px'],
+        ['restoreTabs', '시작 시 탭 복원', !!pref.restore],
+        ['toggleWatch', '외부 변경 감지', !pref.noWatch],
+        ['fetchInterval', '자동 Fetch', pref.fetch ? pref.fetch + '분마다' : '사용 안 함'],
+        ['left', '왼쪽 패널 표시', !document.body.classList.contains('leftoff')],
+        ['right', '오른쪽 패널 표시', !document.body.classList.contains('rightoff')],
+        ['compact', '그래프 열 간소화', document.body.classList.contains('compact')],
+      ],
+    ],
+    [
+      'Command',
+      '키보드 및 터미널',
+      [
+        ['keys', '키보드 단축키'],
+        ['shortcuts', '추가 단축키 설정'],
+        ['shellOptions', '터미널 셸', pref.shell || '기본값'],
+      ],
+    ],
+    [
+      'Cloud',
+      '계정 및 연동',
+      [
+        ['profiles', '작성자 프로필 관리'],
+        ['integrations', '외부 서비스 연동'],
+        ...(s
+          ? [
+              ['accountCenter', 'GitHub · GitLab 계정'],
+              [
+                'chooseCLI',
+                '저장소별 GitHub · GitLab CLI 설정',
+                pref.cliProfiles?.find((p) => p.id === pref.cliByRepo?.[s.root])?.label || '시스템 기본값',
+              ],
+              ['prStacks', 'PR 스택 관리'],
+            ]
+          : []),
+      ],
+    ],
+    [
+      'FolderGit2',
+      '현재 저장소',
+      s
+        ? [
+            ['user.name', '저장소 작성자 이름'],
+            ['user.email', '저장소 이메일'],
+            ['template', '커밋 메시지 템플릿'],
+            ['hooks', 'Git 훅 관리 · 실행 기록'],
+            ['predictMany', '여러 브랜치 충돌 검사'],
+            ['treeGroup', '워크트리 탭 그룹 열기'],
+            ['sparse', 'Sparse Checkout 경로'],
+            ['sparseOff', 'Sparse Checkout 해제'],
+            ['backups', '파일 복구본'],
+          ]
+        : [],
+    ],
+    [
+      'Settings',
+      '서명 및 SSH',
+      s
+        ? [
+            ['commit.gpgsign', '커밋 서명 설정'],
+            ['signkey', '서명 키 지정'],
+            ['ssh', 'SSH 키 경로 지정'],
+            ['sshReset', 'SSH 기본값 복원'],
+          ]
+        : [],
+    ],
+    [
+      'CircleDot',
+      'Fjord 정보',
+      [
+        ['version', 'Fjord 버전 정보'],
+        ...(s ? [['checkUpdate', 'GitHub 업데이트 확인']] : []),
+        ['diagnostics', '시스템 정보'],
+      ],
+    ],
+  ]
+  modal(
+    '환경설정',
+    '<div class="settingsGrid"><div class="settingsRail"><input type="search" id="findOption" aria-label="전체 설정 검색" placeholder="설정 검색">' +
+      groups
+        .map(([k, label], i) => '<button data-category="' + i + '">' + icon(k) + esc(label) + '</button>')
+        .join('') +
+      '</div><div id="settingsBody"></div></div>',
+  )
+  const input = $('#findOption'),
+    body = $('#settingsBody'),
+    categories = $$('.settingsRail button')
+  let current = 0
+  const draw = () => {
+    const q = input.value.trim().toLowerCase()
+    categories.forEach((b, i) => b.setAttribute('aria-pressed', String(!q && current === i)))
+    body.innerHTML =
+      groups
+        .map(([, label, items], i) => {
+          if (!q && i !== current) return ''
+          const visible = items.filter(([action, title, value]) =>
+            [action, title, label, typeof value === 'string' ? value : '']
+              .join(' ')
+              .toLowerCase()
+              .includes(q),
+          )
+          if (q && !visible.length) return ''
+          const note = !items.length ? '저장소를 열면 설정할 수 있습니다.' : i === 3 || i === 4 ? s.root : ''
+          return (
+            '<section><h3>' +
+            esc(label) +
+            '</h3>' +
+            (note ? '<p>' + esc(note) + '</p>' : '') +
+            visible
+              .map(([action, title, value]) => {
+                const toggle = typeof value === 'boolean'
+                return (
+                  '<button data-a="' +
+                  action +
+                  '" ' +
+                  (toggle ? 'role="switch" aria-checked="' + value + '"' : '') +
+                  '><span>' +
+                  esc(title) +
+                  '</span>' +
+                  (toggle
+                    ? '<i></i>'
+                    : '<small class="ell">' + esc(value) + '</small>' + icon('ChevronRight')) +
+                  '</button>'
+                )
+              })
+              .join('') +
+            '</section>'
+          )
+        })
+        .join('') || '<p role="status">일치하는 설정이 없습니다.</p>'
+    body.scrollTop = 0
+  }
+  categories.forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        current = i
+        input.value = ''
+        draw()
+      }),
+  )
+  body.onkeydown = (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const rows = [...body.querySelectorAll('button')]
+    const next = rows.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)
+    if (next < 0) input.focus()
+    else rows[next]?.focus()
+  }
+  body.onclick = (e) => {
+    const button = e.target.closest('[role=switch]')
+    if (!button) return
+    e.stopPropagation()
+    const a = button.dataset.a
+    if (a === 'theme') extra.theme()
+    else if (a === 'restoreTabs') extra.restoreTabs()
+    else if (a === 'toggleWatch') {
+      pref.noWatch = !pref.noWatch
+      persist()
+    } else toggleLayout(a)
+    const item = groups.flatMap((g) => g[2]).find((row) => row[0] === a)
+    item[2] = !item[2]
+    button.setAttribute('aria-checked', String(item[2]))
+  }
+  input.oninput = draw
+  input.onkeydown = (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Escape' && input.value) {
+      e.preventDefault()
+      input.value = ''
+      draw()
+    }
+    if (e.key === 'ArrowDown' || e.key === 'Enter') {
+      e.preventDefault()
+      body.querySelector('button')?.focus()
+    }
+  }
+  draw()
+  input.focus()
 }
 const extra = {
   backTab: () => tabs.length && openRoot('open', tabs.includes(returnTab) ? returnTab : tabs.at(-1)),
@@ -777,6 +924,7 @@ document.addEventListener(
     const mod = e.metaKey || e.ctrlKey,
       k = e.key.toLowerCase()
     let a
+    if (mod && k === ',') a = 'settings'
     if (mod && k === '/') a = 'keys'
     if (!s && mod && k === 'f') {
       e.preventDefault()

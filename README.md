@@ -8,6 +8,8 @@ Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증�
 
 ## main 개발판
 
+- `Ctrl/⌘ + ,`로 환경설정을 열고 전체 범주에서 검색할 수 있습니다. 방향키로 항목을 이동하고 Space로 스위치를 전환합니다.
+
 - [새 탭](docs/home.png)에서 저장소를 검색하고 방향키와 Enter로 엽니다. + 또는 Ctrl/⌘+T로 새 탭을 엽니다. [저장소 관리](docs/repositories.png)에서는 열린 저장소와 즐겨찾기, 최근 목록, 그룹을 확인합니다.
 - [입력 폼](docs/channel.png)과 [환경설정](docs/preferences.png), 메뉴, 도구 모음, 파일 패널의 간격을 늘렸습니다. 그래프 기본 행 높이는 32px이며 설정에서 24px와 28px로 바꿀 수 있습니다.
 

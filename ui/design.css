@@ -961,3 +961,110 @@ dialog .tri textarea {
     display: none;
   }
 }
+dialog:has(.settingsGrid) {
+  width: min(850px, 94vw);
+  padding: 0;
+  overflow: hidden;
+}
+dialog:has(.settingsGrid) > .flex:first-child {
+  padding: 14px 22px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.settingsGrid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  height: min(580px, calc(100dvh - 132px));
+}
+.settingsRail,
+#settingsBody {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.settingsRail {
+  background: var(--rail);
+  padding: 20px 14px;
+  border-right: 1px solid var(--line);
+}
+.settingsRail input {
+  width: 100%;
+  margin-bottom: 18px;
+}
+.settingsRail button {
+  width: 100%;
+  padding: 0 12px;
+  gap: 12px;
+  height: 42px;
+  margin-bottom: 4px;
+}
+.settingsRail [aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--fg);
+}
+#settingsBody {
+  padding: 24px 28px;
+  background: var(--bg);
+}
+#settingsBody h3 {
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+#settingsBody section + section {
+  margin-top: 32px;
+}
+#settingsBody p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+#settingsBody button {
+  width: 100%;
+  min-height: 48px;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+  text-align: left;
+}
+#settingsBody button:hover {
+  background: var(--bar-bg);
+}
+#settingsBody button span {
+  margin-right: auto;
+  line-height: 1.55;
+}
+#settingsBody small {
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 42%;
+}
+#settingsBody i {
+  flex: none;
+  width: 32px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--muted);
+}
+#settingsBody i:before {
+  content: '';
+  display: block;
+  background: white;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+#settingsBody [aria-checked='true'] i {
+  background: var(--accent);
+}
+#settingsBody [aria-checked='true'] i:before {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .settingsGrid {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+  #settingsBody {
+    padding: 18px;
+  }
+}
