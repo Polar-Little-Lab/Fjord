@@ -1,0 +1,6 @@
+{
+ "name":"fjord-git","version":"0.1.0","private":true,"main":"desktop.cjs",
+ "scripts":{"start":"node server.cjs","desktop":"electron .","test":"node --test","dist":"electron-builder"},
+ "devDependencies":{"electron":"45.3.1","electron-builder":"26.18.0"},
+ "build":{"appId":"dev.polarlab.fjord","productName":"Fjord","files":["*.cjs","ui/**","LICENSE-lucide"],"linux":{"target":"AppImage"},"mac":{"target":"dmg"},"win":{"target":"nsis"}}
+}
