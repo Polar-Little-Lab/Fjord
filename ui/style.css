@@ -443,28 +443,6 @@ pre {
   align-items: center;
   padding: 3px 12px;
 }
-.start {
-  margin: auto;
-  width: min(740px, 90vw);
-}
-.start h2 {
-  font-size: 30px;
-  letter-spacing: -1px;
-}
-.start .choices {
-  display: flex;
-  gap: 12px;
-  margin: 25px 0;
-}
-.choices button {
-  flex: 1;
-  padding: 20px;
-  background: #2c3442;
-  border: 1px solid #394354;
-}
-.choices button:hover {
-  border-color: var(--hot);
-}
 body.home main {
   display: flex;
 }
@@ -474,7 +452,7 @@ body.home nav {
   display: none;
 }
 body.home #center {
-  margin: auto;
+  margin: 0;
   width: 100%;
 }
 body.leftoff main {

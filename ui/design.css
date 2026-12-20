@@ -1,5 +1,12 @@
 :root {
   --u: 4px;
+  --gap-sm: 8px;
+  --gap-md: 12px;
+  --gap-lg: 16px;
+  --field-space: 20px;
+  --dialog-pad: 24px;
+  --field-height: 40px;
+  --button-height: 36px;
   --line: #363841;
   --muted: #a1a6b4;
   --fg: #e0e2e9;
@@ -9,16 +16,16 @@
   --sel: #364963;
   --accent: #386fba;
   --left: clamp(184px, 16vw, 246px);
-  --right: clamp(282px, 22vw, 354px);
+  --right: clamp(300px, 23vw, 380px);
   --rail: #1d1f26;
   --bar-bg: #2b2d36;
   --top: #191b22;
   --field: #1b1d24;
   --success: #29785b;
-  --row: 26px;
-  --control: 24px;
-  --heading: 30px;
-  --inset: 12px;
+  --row: 32px;
+  --control: 28px;
+  --heading: 36px;
+  --inset: 16px;
 }
 body.light {
   --rail: #f1f3f8;
@@ -29,12 +36,12 @@ body.light {
   --sel: #d1e4fa;
 }
 body {
-  grid-template-rows: 34px 54px minmax(0, 1fr) 24px;
+  grid-template-rows: 40px 64px minmax(0, 1fr) 28px;
   font-size: 13px;
   line-height: 1.4;
 }
 body.home {
-  grid-template-rows: 34px 0 minmax(0, 1fr) 24px;
+  grid-template-rows: 40px 0 minmax(0, 1fr) 28px;
 }
 header,
 footer {
@@ -107,7 +114,7 @@ aside .bar,
 article .bar,
 .group .bar,
 .fileControls {
-  height: 32px;
+  height: 40px;
   padding: 0 var(--inset);
   gap: 6px;
   flex: none;
@@ -237,7 +244,7 @@ aside details button.active svg {
   border-top: none;
 }
 .group .bar button {
-  height: 22px;
+  height: 28px;
   border: 1px solid var(--line);
   padding: 0 8px;
 }
@@ -276,7 +283,7 @@ article .folder > div,
 }
 .editor {
   padding: var(--inset);
-  gap: 8px;
+  gap: var(--gap-md);
 }
 .editor #message,
 .editor #description {
@@ -286,7 +293,7 @@ article .folder > div,
   font-size: 13px;
 }
 .editor #message {
-  height: 32px;
+  height: 38px;
 }
 .editor #description {
   height: 80px;
@@ -353,16 +360,16 @@ progress {
 }
 #menu button,
 dialog .choice {
-  min-height: 28px;
+  min-height: var(--button-height);
   font-size: 13px;
-  padding: 4px 12px;
+  padding: 8px 12px;
 }
 dialog {
-  padding: 16px;
-  border-radius: 6px;
+  padding: var(--dialog-pad);
+  border-radius: 10px;
 }
 dialog h3 {
-  margin: 0 0 12px;
+  margin: 0;
 }
 dialog input,
 dialog textarea,
@@ -530,4 +537,427 @@ body.light article .group .file .del {
 }
 #tabs .tab:not(:hover):not(.current) [data-a='close']:not(:focus-visible) {
   opacity: 0.45;
+}
+
+/* Repository browser */
+.newWorkspace,
+.repoManager {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.newWorkspace {
+  max-width: 1112px;
+  margin-inline: auto;
+  gap: clamp(44px, 6vw, 88px);
+  padding: clamp(48px, 10vh, 108px) 44px 36px;
+}
+.repoTasks,
+.recentArea,
+.repoRail,
+.manageMain {
+  min-width: 0;
+  overflow: auto;
+}
+.repoTasks,
+.repoRail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.repoTasks h2,
+.repoRail h2,
+.manageTitle h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  letter-spacing: -0.35px;
+}
+.repoTasks h2:not(:first-child) {
+  margin-top: 28px;
+}
+.repoTasks button,
+.repoRail button,
+.manageActions button,
+.manageTitle button {
+  min-height: 40px;
+  padding: 8px 12px;
+  gap: 12px;
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.repoTasks button svg,
+.repoLine [data-a='open'] svg {
+  color: var(--hot);
+}
+.repoTasks button:hover,
+.repoLine:hover,
+.repoRail button[aria-pressed='true'] {
+  background: var(--sel);
+  color: var(--fg);
+}
+.repoSearch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.repoSearch:focus-within {
+  border-color: var(--hot);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--hot) 12%, transparent);
+}
+.repoSearch input {
+  padding: 0;
+  height: 38px;
+  border: 0;
+  flex: 1;
+  background: none;
+  color: var(--fg);
+  outline: none;
+}
+.repoSearch kbd {
+  font: 12px system-ui;
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.recentArea h3,
+.repoRail h3 {
+  font-size: 14px;
+  margin: 28px 0 10px;
+  color: var(--muted);
+}
+.repoLine {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.repoLine button {
+  min-height: 34px;
+}
+.repoLine button[data-a='open'] {
+  flex: 1;
+  gap: 14px;
+  padding: 9px 4px;
+  background: none;
+}
+.repoText {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+.repoText > * {
+  max-width: 100%;
+}
+.repoText strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.repoText small,
+.repoLine .opened,
+.repoEmpty {
+  font-size: 12px;
+  color: var(--muted);
+}
+.repoLine .saved svg {
+  fill: var(--hot);
+  color: var(--hot);
+}
+.repoLine [data-a='favorite']:not(.saved),
+.repoLine [data-a='repoOptions'] {
+  color: var(--muted);
+}
+.repoEmpty {
+  margin: 24px 4px;
+}
+.repoRail {
+  background: var(--rail);
+  padding: 24px 12px;
+  border-right: 1px solid var(--line);
+}
+.repoRail h2,
+.repoRail h3 {
+  padding-inline: 12px;
+}
+.repoRail small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.repoBottom {
+  margin-top: auto;
+  padding-top: 20px;
+}
+.manageMain {
+  padding: 22px 28px;
+}
+.manageActions,
+.manageTitle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.manageActions button {
+  border: 1px solid var(--line);
+  background: var(--bar-bg);
+}
+.manageActions button:hover {
+  border-color: var(--hot);
+}
+.manageActions .repoSearch {
+  flex: 1;
+  min-width: 210px;
+  max-width: 440px;
+}
+.manageTitle {
+  margin: 30px 0 12px;
+}
+.manageTitle h2 {
+  margin: 0;
+}
+#repoResults section {
+  min-width: 0;
+}
+header .tab {
+  padding-inline: 8px;
+  gap: 6px;
+}
+nav .tool {
+  gap: 4px;
+  min-width: 54px;
+}
+nav .tool svg {
+  width: 20px;
+  height: 20px;
+}
+nav > button:not(.tool, .combo) {
+  min-width: 34px;
+  min-height: 34px;
+  justify-content: center;
+}
+#scroll .row.cols {
+  height: 30px;
+}
+aside details summary {
+  padding: 0 12px;
+  gap: 8px;
+}
+aside details button:not(summary button) {
+  padding-inline: 36px 12px;
+  gap: 10px;
+}
+article .editor .flex {
+  gap: 8px;
+}
+article .editor .flex:last-child button {
+  min-height: 36px;
+}
+article .editor .flex:last-child [data-a='commitPush'] {
+  border: 1px solid var(--line);
+}
+.commitInfo {
+  padding: 18px;
+}
+.commitInfo h3 {
+  margin: 16px 0 10px;
+}
+.commitInfo p {
+  line-height: 1.65;
+  margin-bottom: 12px;
+}
+#menu {
+  padding: 8px;
+  width: 256px;
+  border-radius: 8px;
+}
+#menu button {
+  min-height: 34px;
+}
+dialog {
+  width: min(536px, 92vw);
+  max-height: calc(100dvh - 64px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog h3 {
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+dialog form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--field-space);
+}
+dialog form > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-sm);
+  font-size: 13px;
+  font-weight: 500;
+}
+dialog form > label > .flex {
+  gap: var(--gap-sm);
+}
+dialog form > label input {
+  flex: 1;
+}
+dialog form > label button {
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
+  border: 1px solid var(--line);
+}
+dialog input:not([type='checkbox'], [type='radio']),
+dialog select,
+dialog textarea {
+  padding: 9px 12px;
+  border-radius: 6px;
+  line-height: 1.5;
+}
+dialog input:not([type='checkbox'], [type='radio']),
+dialog select {
+  min-height: var(--field-height);
+}
+dialog input:focus-visible,
+dialog textarea:focus-visible,
+dialog select:focus-visible {
+  outline: 1px solid var(--hot);
+  outline-offset: 0;
+  border-color: var(--hot);
+}
+dialog .formActions {
+  border-top: 1px solid color-mix(in srgb, var(--muted) 20%, transparent);
+  padding-top: 20px;
+  gap: 12px;
+  margin-top: 4px;
+}
+dialog .formActions button,
+dialog > button.primary,
+dialog > .flex:last-child > button {
+  min-height: var(--button-height);
+  min-width: 84px;
+  justify-content: center;
+  padding: 8px 18px;
+}
+dialog .formActions [data-a='cancel'] {
+  border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+}
+dialog > .flex:first-child {
+  margin-bottom: 18px;
+  gap: 12px;
+}
+dialog > .flex:first-child h3 {
+  min-width: 0;
+}
+dialog > .flex:first-child [data-a='cancel'] {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  justify-content: center;
+}
+dialog > .flex:not(:first-child) {
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+dialog > p {
+  line-height: 1.65;
+  margin-block: 12px;
+}
+dialog > input,
+dialog > textarea,
+dialog > select,
+dialog > .codeEdit {
+  margin-bottom: 14px;
+}
+dialog > .codeEdit,
+dialog > textarea {
+  width: 100%;
+}
+dialog > button:not(.choice) {
+  margin: 4px 8px 4px 0;
+  min-height: 34px;
+}
+dialog #choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  max-height: calc(100dvh - 260px);
+  overflow: auto;
+}
+dialog .choice {
+  gap: 12px;
+  min-height: 38px;
+}
+dialog .choice .ell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+dialog .tri {
+  gap: 16px;
+}
+dialog .tri .flex {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+dialog .tri textarea {
+  padding: 10px;
+}
+@media (max-width: 1250px) {
+  nav .tool {
+    min-width: 44px;
+  }
+  nav > button:not(.tool, .combo) {
+    min-width: 30px;
+  }
+  nav .combo {
+    padding-inline: 6px;
+  }
+  .manageMain {
+    padding: 20px;
+  }
+}
+@media (max-height: 720px) {
+  body {
+    grid-template-rows: 38px 56px minmax(0, 1fr) 24px;
+  }
+  .editor {
+    padding: 12px;
+    gap: 8px;
+  }
+  .editor #description {
+    height: 68px;
+    min-height: 60px;
+  }
+  article .group {
+    min-height: 80px;
+  }
+  .newWorkspace {
+    padding-block: 32px;
+  }
+}
+@media (max-width: 800px) {
+  .newWorkspace,
+  .repoManager {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+  .newWorkspace {
+    padding-inline: 20px;
+    gap: 24px;
+  }
+  .repoSearch kbd {
+    display: none;
+  }
 }

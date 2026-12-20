@@ -56,6 +56,7 @@ function modal(title, body, wide = false) {
   if (dialog.open) dialog.close()
   dialog.onclose = null
   dialog.classList.toggle('wide', wide)
+  dialog.setAttribute('aria-label', title)
   dialog.innerHTML =
     '<div class="flex"><h3>' + esc(title) + '</h3>' + grow + btn('cancel', 'X') + '</div>' + body
   dialog.showModal()
@@ -269,6 +270,24 @@ function settings() {
   ])
 }
 const extra = {
+  backTab: () => tabs.length && openRoot('open', tabs.includes(returnTab) ? returnTab : tabs.at(-1)),
+  repoOptions: (v, x, y) =>
+    popup(
+      [
+        ['open', '저장소 열기', v],
+        ['alias', '별칭 설정', v],
+        ['groupRepo', '그룹에 추가', v],
+        ['copy', '경로 복사', v],
+        recents.includes(v) && ['forgetRecent', '최근 목록에서 제거', v],
+      ],
+      x,
+      y,
+    ),
+  forgetRecent: (v) => {
+    recents = recents.filter((p) => p !== v)
+    localStorage.fjordRecent = JSON.stringify(recents)
+    render()
+  },
   settings,
   conflict,
   pickTab: () =>
@@ -298,6 +317,7 @@ const extra = {
   favorite: (v) => {
     pref.stars = pref.stars.includes(v) ? pref.stars.filter((t) => t !== v) : [...pref.stars, v]
     persist()
+    if (!s) render()
     toast('즐겨찾기 변경 완료')
   },
   groupRepo: (v) =>
@@ -306,6 +326,7 @@ const extra = {
       if (pref.autoTrees?.includes(group)) return toast('워크트리 자동 그룹입니다. 다른 이름을 선택하세요.')
       pref.groups[group] = [...new Set([...(pref.groups[group] || []), v])]
       persist()
+      if (!s) render()
     }),
   openGroup: async (v) => {
     if (pref.autoTrees?.includes(v)) {
@@ -624,7 +645,7 @@ function onDraw() {
   $$('[data-a=open],[data-a=ref]').forEach((b) => {
     b.draggable = true
     if (b.dataset.a === 'open') b.title = b.dataset.v
-    if (b.dataset.a === 'open' && pref.aliases[b.dataset.v])
+    if (b.dataset.a === 'open' && !b.closest('#repoResults') && pref.aliases[b.dataset.v])
       b.querySelector('span').textContent = pref.aliases[b.dataset.v]
   })
 }
@@ -757,6 +778,16 @@ document.addEventListener(
       k = e.key.toLowerCase()
     let a
     if (mod && k === '/') a = 'keys'
+    if (!s && mod && k === 'f') {
+      e.preventDefault()
+      $('#repoSearch')?.select()
+      return
+    }
+    if (!s && mod && k === 'w' && tabs.length) {
+      e.preventDefault()
+      go('backTab')
+      return
+    }
     if (mod && k === 'w' && s) {
       e.preventDefault()
       go('close', s.root)

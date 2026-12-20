@@ -1,4 +1,4 @@
-# GitKraken 비AI 기능 대조표 · 0.3.0-rc.2
+# GitKraken 비AI 기능 대조표 · 0.3.1-dev.3
 
 공식 [화면](https://help.gitkraken.com/gitkraken-desktop/interface/), [설정](https://help.gitkraken.com/gitkraken-desktop/preferences/), [키보드 단축키](https://help.gitkraken.com/gitkraken-desktop/keyboard-shortcuts/)와 비교합니다. 구현 열은 코드가 있는 범위이며 모든 경우의 동작을 보장하지 않습니다.
 

@@ -25,7 +25,7 @@ test('home, graph, detail, sidebar and staged view render functions', () => {
   }
   const document = { body: get('body'), querySelector: get, querySelectorAll: () => [] }
   const c = vm.createContext({ innerWidth: 1440, document, localStorage: {}, Event })
-  for (const name of ['icons', 'graph', 'app'])
+  for (const name of ['icons', 'graph', 'home', 'app'])
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui/' + name + '.js'), 'utf8'), c)
   assert.match(get('#center').innerHTML, /저장소 열기/)
   c.repo = {

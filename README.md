@@ -1,10 +1,15 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC2](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.2)이며 main은 **0.3.0-rc.2**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC2](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.2)이며 main은 **0.3.1-dev.3**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
+
+## main 개발판
+
+- [새 탭](docs/home.png)에서 저장소를 검색하고 방향키와 Enter로 엽니다. + 또는 Ctrl/⌘+T로 새 탭을 엽니다. [저장소 관리](docs/repositories.png)에서는 열린 저장소와 즐겨찾기, 최근 목록, 그룹을 확인합니다.
+- [입력 폼](docs/channel.png)과 [환경설정](docs/preferences.png), 메뉴, 도구 모음, 파일 패널의 간격을 늘렸습니다. 그래프 기본 행 높이는 32px이며 설정에서 24px와 28px로 바꿀 수 있습니다.
 
 ## RC2 변경 사항
 
@@ -17,7 +22,7 @@ Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증�
 - 검색이나 브랜치 필터로 숨긴 부모는 그래프의 점 세 개로 펼칩니다. 병합 커밋에서는 부모 번호, SHA, 제목으로 경로 하나를 고르거나 모두 펼칠 수 있습니다.
 - 워크트리 우클릭 → 모든 워크트리를 탭 그룹으로 열기를 선택하면 저장소를 새로 고칠 때 추가·제거된 워크트리가 그룹과 탭에 반영됩니다. 기존 그룹은 이 명령으로 다시 등록하세요.
 
-- 기본 행 높이는 28px이며 설정에서 24px와 32px로 바꿀 수 있습니다.
+- RC2 기본 행 높이는 28px이며 설정에서 24px와 32px로 바꿀 수 있습니다.
 - 오른쪽 패널의 목록과 폴더 버튼으로 파일 표시를 바꿉니다. 필터가 적용되면 전체 스테이징 버튼은 비활성화됩니다. 개별 파일 우클릭으로 바이트 단위 비교를 열 수 있습니다. 최대 5MB, 차이가 있는 첫 512행을 표시합니다.
 - 텍스트 편집기에서 UTF-8로 열 수 없는 파일은 CP949, Shift JIS, UTF-16 LE/BE, Windows-1252 중 선택합니다. 인코딩을 유지할 수 없는 글자는 저장을 중단합니다.
 - 설정에서 기본 Git 훅을 편집할 수 있습니다. 저장한 훅은 Git에서 실행되므로 신뢰할 수 있는 코드만 사용하세요. 커밋·동기화 훅의 실행 시각, 소요 시간과 종료 코드를 세션에 보관합니다.

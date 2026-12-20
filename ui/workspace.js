@@ -176,8 +176,8 @@ Object.assign(extra, {
   density: () =>
     options('그래프 행 간격', [
       ['setDensity', '좁게 · 24 px', 24],
-      ['setDensity', '기본 · 28 px', 28],
-      ['setDensity', '넓게 · 32 px', 32],
+      ['setDensity', '보통 · 28 px', 28],
+      ['setDensity', '기본 · 32 px', 32],
     ]),
   setDensity: (v) => {
     pref.density = +v

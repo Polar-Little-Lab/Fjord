@@ -86,6 +86,9 @@ async function test() {
       }
     }
     await page.goto(origin)
+    await page.evaluate(() => document.fonts.ready)
+    await shot('first-run')
+    await page.waitForSelector('.recentArea .repoEmpty')
     await click('new')
     await page.fill('dialog [name=root]', repo)
     await page.click('dialog .primary')
@@ -93,6 +96,58 @@ async function test() {
     await page.evaluate(() => document.fonts.ready)
     await page.waitForFunction(() => document.querySelector('.brand img')?.naturalWidth > 0)
     await shot('workspace')
+    await click('exchange')
+    await page.fill('[name=remote]', 'origin')
+    await page.locator('[name=channel]').focus()
+    await shot('team-form')
+    if (process.env.SHOTS)
+      await page.locator('dialog').screenshot({ path: path.join(process.env.SHOTS, 'channel.png') })
+    const spacing = await page.evaluate(() => {
+      const form = document.querySelector('dialog form')
+      return [
+        getComputedStyle(form).gap,
+        getComputedStyle(form.querySelector('label')).gap,
+        getComputedStyle(form.parentNode).padding,
+        form.querySelector('input').offsetHeight,
+        form.querySelector('.primary').offsetWidth,
+      ]
+    })
+    assert.deepEqual(spacing.slice(0, 3), ['20px', '8px', '24px'])
+    assert.ok(spacing[3] >= 40 && spacing[4] >= 84)
+    await page.setViewportSize({ width: 1024, height: 660 })
+    assert.ok(
+      await page
+        .locator('dialog')
+        .evaluate(
+          (d) =>
+            d.scrollWidth <= d.clientWidth &&
+            d.scrollHeight <= d.clientHeight &&
+            d.querySelector('.primary').getBoundingClientRect().bottom < innerHeight,
+        ),
+    )
+    await page.setViewportSize({ width: 1480, height: 900 })
+    await page.keyboard.press('Escape')
+    await page.click('#tabs > [data-a=home]:not(.brand)')
+    await page.waitForSelector('#repoSearch')
+    await shot('home')
+    await page.click('#repoResults [data-a=favorite]')
+    await click('homeSection')
+    await page.click('[data-a=homeSection][data-v=stars]')
+    assert.equal(await page.locator('#repoResults [data-a=open]').count(), 1)
+    if (process.env.SHOTS) await page.locator('#toast').waitFor({ state: 'hidden' })
+    await shot('repositories')
+    await page.fill('#repoSearch', 'missing-example')
+    assert.equal(await page.locator('#repoResults [data-a=open]').count(), 0)
+    await page.keyboard.press('Control+Alt+f')
+    await page.fill('#repoSearch', 'northwind')
+    await page.keyboard.press('Enter')
+    await action('commitRow').waitFor()
+    await page.keyboard.press('Control+t')
+    await page.waitForSelector('#repoSearch')
+    await page.keyboard.press('Control+w')
+    await action('commitRow').waitFor()
+    console.log('PASS new tab, favorites, repository search, tab return and form spacing')
+
     assert.equal(await action('undo').isDisabled(), true)
     assert.equal(await action('commit').isDisabled(), true)
     await page.locator('aside [data-a=ref][data-v="heads/feature/editor"]').hover()
@@ -174,6 +229,7 @@ async function test() {
       assert.deepEqual(issues, [], String(width) + 'px layout ' + issues.join(','))
     }
     await click('settings')
+    await shot('preferences')
     await click('density')
     await page.locator('[data-a=setDensity][data-v="24"]').click()
     assert.equal((await action('commitRow').boundingBox()).height, 24)

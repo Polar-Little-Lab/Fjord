@@ -24,6 +24,8 @@ const labels = {
   stage: '스테이징',
   unstage: '스테이징 해제',
   new: '저장소 열기',
+  home: '새 탭',
+  backTab: '탭 닫기',
   close: '탭 닫기',
   right: '오른쪽 패널',
   left: '왼쪽 패널',
@@ -104,8 +106,10 @@ async function api(op, data = {}) {
 }
 function form(title, fields, submit = '확인') {
   if (dialog.open) dialog.close()
+  dialog.classList.remove('wide')
+  dialog.setAttribute('aria-label', title)
   dialog.innerHTML =
-    '<form method="dialog"><h3>' +
+    '<form method="dialog"><h3 id="formHeading">' +
     esc(title) +
     '</h3>' +
     fields
@@ -124,7 +128,7 @@ function form(title, fields, submit = '확인') {
           '</div></label>',
       )
       .join('') +
-    '<div class="flex">' +
+    '<div class="flex formActions">' +
     grow +
     btn('cancel', null, '취소') +
     '<button class="primary">' +
@@ -237,22 +241,19 @@ function render() {
           '</div>',
       )
       .join('') +
-    btn('new', 'Plus') +
+    (!s
+      ? '<div class="tab current">' +
+        btn('home', 'LayoutGrid', homeSection === 'new' ? '새 탭' : '저장소 관리') +
+        (tabs.length ? btn('backTab', 'X') : '') +
+        '</div>'
+      : '') +
+    btn('home', 'Plus') +
     grow +
     (s ? btn('pickTab', 'ChevronDown') : btn('settings', 'Settings'))
   if (typeof onDraw === 'function') onDraw()
   if (!s) {
-    center.innerHTML =
-      '<div class="start"><div class="hot">' +
-      '<img class="splash" src="mark.png" alt="Fjord">' +
-      '</div><h2>저장소에서 시작하기</h2><div class="choices">' +
-      btn('new', 'FolderOpen', '저장소 열기') +
-      btn('clone', 'Cloud', '원격 복제') +
-      btn('init', 'FolderPlus', '새 저장소') +
-      '</div><p class="dim">최근 저장소</p>' +
-      recents.map((r) => '<div>' + btn('open', 'FolderGit2', r, r) + '</div>').join('') +
-      '</div>'
-    $('footer').textContent = 'Fjord   /   Git'
+    repositoryHome()
+    $('#repoSearch').focus?.()
     return
   }
   const combo = (a, label, k, t) =>
@@ -463,7 +464,7 @@ function rows() {
   }
   if (viewState.expanded) for (const id of viewState.expanded) all.add(id)
   viewState.visible = all
-  const stride = typeof pref === 'undefined' ? 28 : pref.density || 28
+  const stride = typeof pref === 'undefined' ? 32 : pref.density || 32
   box.style.setProperty('--stride', stride + 'px')
   const visible = q || solo || hidden.size || viewState.author ? projected(s.log, all) : s.log
   const lanes = layout(visible),
@@ -967,7 +968,12 @@ async function act(a, v = '', x, y) {
   }
   if (dialog.open) dialog.close()
   if (a === 'palette') return palette()
-  if (a === 'home') {
+  if (a === 'home' || a === 'homeSection') {
+    if (s) returnTab = s.root
+    homeSection = a === 'home' ? 'new' : v
+    homeQuery = ''
+    $('nav').innerHTML = ''
+    if ($('#terminalPanel')) $('#terminalPanel').hidden = true
     serial++
     s = null
     viewer = null
@@ -1348,7 +1354,12 @@ document.onclick = (e) => {
 }
 document.oncontextmenu = (e) => {
   const b = e.target.closest('[data-a]')
-  if (!b || !s) return
+  if (!b) return
+  if (!s && b.dataset.a === 'open') {
+    e.preventDefault()
+    return go('repoOptions', b.dataset.v, e.clientX, e.clientY)
+  }
+  if (!s) return
   e.preventDefault()
   context(b.dataset.a, b.dataset.v, e.clientX, e.clientY)
 }
@@ -1365,7 +1376,7 @@ document.onkeydown = (e) => {
     else e.target.blur()
   } else if (m && k === 'enter' && $('#message') && s) a = 'commit'
   else if (m && k === 'p') a = 'palette'
-  else if (m && k === 't') a = 'new'
+  else if (m && k === 't') a = 'home'
   else if (!input && s) {
     if (m && e.shiftKey && k === 'm') {
       $('#message')?.focus()
