@@ -166,6 +166,7 @@ async function openRoot(op = 'open', root) {
   if (!d) return
   if (d.depth) d.depth = Number(d.depth)
   const ticket = ++serial
+  d.limit = pref.graphDepth || 2000
   const r = op === 'clone' ? await cloneWithProgress(d) : await api(op, d)
   if (ticket !== serial) return
   marked.clear()
@@ -173,7 +174,7 @@ async function openRoot(op = 'open', root) {
   s = r
   if (typeof fileQuery !== 'undefined') fileQuery = ''
   query = filter = selected = ''
-  limit = 400
+  limit = d.limit
   viewer = currentFile = details = null
   tabs = [...new Set([...tabs, r.root])]
   recents = [r.root, ...recents.filter((x) => x !== r.root)].slice(0, 12)
@@ -270,7 +271,7 @@ function render() {
   $('nav').innerHTML =
     btn('workspaces', 'LayoutGrid') +
     combo('homeSection', '저장소', 'FolderGit2', s.name) +
-    combo('branches', '현재 브랜치', 'GitBranch', s.branch) +
+    combo('branchPicker', '현재 브랜치', 'GitBranch', s.branch) +
     sep +
     grow +
     tool('undo', 'Undo2', 'Undo') +
@@ -349,15 +350,25 @@ function sidebar() {
     s.refs
       .filter((r) => r.type === type)
       .sort((a, b) => pinned(b) - pinned(a))
-      .map((r) =>
-        btn(
-          'ref',
-          pinned(r) ? 'Bookmark' : k,
-          r.name,
-          r.type + '/' + r.name,
-          r.type === 'heads' && s.branch === r.name ? 'hot active' : '',
-        ),
-      )
+      .map((r) => {
+        const key = r.type + '/' + r.name
+        return (
+          '<div class="refEntry" data-key="' +
+          esc(key) +
+          '">' +
+          btn(
+            'ref',
+            pinned(r) ? 'Bookmark' : k,
+            r.name,
+            r.type + '/' + r.name,
+            r.type === 'heads' && !s.detached && s.branch === r.name ? 'hot active' : '',
+          ) +
+          '<div class="refActions">' +
+          btn('solo', 'CircleDot', '', key) +
+          btn('hideRef', 'Eye', '', key) +
+          '</div></div>'
+        )
+      })
   side.innerHTML =
     '<div class="bar">' +
     icon('ListFilter') +
@@ -408,7 +419,7 @@ function sidebar() {
     ])
   $('#filter').oninput = (e) => {
     filter = e.target.value
-    for (const b of $$('details>button'))
+    for (const b of $$('aside details>button,aside .refEntry'))
       b.hidden = !b.textContent.toLowerCase().includes(filter.toLowerCase())
   }
   $('#filter').dispatchEvent(new Event('input'))
@@ -425,7 +436,30 @@ function graph() {
     btn('authorFilter', 'User', viewState.author || '', '', viewState.author ? 'hot' : '') +
     btn('allSearch', 'History', '전체 이력') +
     btn('columnMenu', 'SlidersHorizontal') +
+    '</div><div class="searchReview" hidden><span id="matchStats" class="ell" role="status"></span><kbd>Enter 다음 · Shift + Enter 이전</kbd>' +
+    btn('clearGraphFilters', 'X', '필터 해제') +
     '</div><div id="scroll"></div>'
+  $('#search').onkeydown = (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Escape' && (query || viewState.author)) {
+      e.stopPropagation()
+      e.preventDefault()
+      go('clearGraphFilters')
+    }
+    if (e.key === 'Enter' && query) {
+      e.preventDefault()
+      e.stopPropagation()
+      const list = viewState.results || []
+      if (!list.length) return
+      const i = list.indexOf(selected)
+      go(
+        'commitRow',
+        list[
+          i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length
+        ],
+      )
+    }
+  }
   $('#search').onpaste = (e) => {
     const link = e.clipboardData
       .getData('text')
@@ -439,6 +473,7 @@ function graph() {
   $('#search').oninput = (e) => {
     viewState.expanded = []
     query = e.target.value
+    $('#scroll').scrollTop = 0
     rows()
   }
   rows()
@@ -446,6 +481,7 @@ function graph() {
 function rows() {
   const box = $('#scroll'),
     q = query.toLowerCase()
+  if (typeof updateBranchTools === 'function') updateBranchTools()
   const ancestry = new Map()
   const refs = new Map(),
     hidden = new Set(viewState.hidden),
@@ -470,6 +506,27 @@ function rows() {
     if ((solo && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
     if (viewState.author && c.author !== viewState.author) continue
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
+  }
+  viewState.results = Array.from(all)
+  const status = $('.searchReview')
+  status.hidden = !(q || viewState.author || solo || hidden.size)
+  $('#matchStats').textContent = [
+    solo ? '단독 · ' + solo.slice(solo.indexOf('/') + 1) : '',
+    hidden.size ? '숨김 ' + hidden.size + '개' : '',
+    viewState.results.length + ' / ' + s.log.length + '개 커밋',
+  ]
+    .filter(Boolean)
+    .join('  ·  ')
+  function highlight(text) {
+    const i = q ? text.toLowerCase().indexOf(q) : -1
+    if (i < 0) return esc(text)
+    return (
+      esc(text.slice(0, i)) +
+      '<mark>' +
+      esc(text.slice(i, i + q.length)) +
+      '</mark>' +
+      esc(text.slice(i + q.length))
+    )
   }
   if (viewState.expanded) for (const id of viewState.expanded) all.add(id)
   viewState.visible = all
@@ -553,8 +610,10 @@ function rows() {
       .sort((a, b) => Number(b.name === s.branch) - Number(a.name === s.branch))
       .map(
         (r) =>
-          '<span title="' +
-          esc(r.name) +
+          '<span draggable="true" data-a="ref" data-v="' +
+          esc(r.type + '/' + r.name) +
+          '" title="' +
+          esc(typeof refHint === 'function' ? refHint(r) : r.name) +
           '" class="pill" style="color:' +
           (r.type === 'tags' ? '#efbe73' : col) +
           '">' +
@@ -581,20 +640,29 @@ function rows() {
           c.id +
           '">···</span>'
         : '') +
-      esc(c.title) +
+      highlight(c.title) +
       '</span><span class="author"><i class="avatar">' +
       esc(c.author[0]) +
       '</i><span class="ell">' +
-      esc(c.author) +
+      highlight(c.author) +
       '</span></span><time>' +
       new Date(c.time * 1000).toISOString().slice(2, 10) +
       '</time><span class="sha">' +
-      c.id.slice(0, 7) +
+      highlight(c.id.slice(0, 7)) +
       '</span></button>'
     )
   }
   if (matches.length < 140 || !box.addEventListener) {
-    box.innerHTML = head + wip + matches.map(row).join('') + more()
+    box.innerHTML =
+      head +
+      wip +
+      matches.map(row).join('') +
+      (!matches.length && q
+        ? '<div class="pad dim">불러온 이력에서 찾지 못했습니다. ' +
+          btn('allSearch', 'History', '전체 이력 검색') +
+          '</div>'
+        : '') +
+      more()
     box.onscroll = null
     box.jump = () => {}
     return
@@ -778,7 +846,10 @@ async function show(op, data, title) {
     editable = op === 'diff' && !data.id,
     result = await api(editable ? 'diffText' : op, data),
     source = editable ? result.source : result
-  if (editable) data.charset = result.charset
+  if (editable) {
+    data.charset = result.charset
+    data.token = result.token
+  }
   if (ticket !== serial) return
   if (op === 'diff' && /^Binary files .* differ$/m.test(source))
     return binaryView(data.name, data.id ? 'past' : data.cached ? 'cached' : 'working')
@@ -792,7 +863,11 @@ async function show(op, data, title) {
     esc(title) +
     '</span>' +
     grow +
-    (editable ? btn('diffCharset', null, data.charset.toUpperCase()) : '') +
+    (editable
+      ? data.token
+        ? '<span class="dim">' + esc(data.charset.toUpperCase()) + '</span>'
+        : btn('diffCharset', null, data.charset.toUpperCase())
+      : '') +
     (['compare', 'diff'].includes(op)
       ? btn('prevChange', 'ChevronDown', '이전') +
         btn('nextChange', 'ChevronDown', '다음') +
@@ -930,6 +1005,7 @@ const commands = [
   ['clone', '저장소 복제'],
   ['init', '새 저장소'],
   ['branch', '브랜치 생성'],
+  ['branchPicker', '브랜치 전환'],
   ['tag', '태그 생성'],
   ['remote', '원격 추가'],
   ['fetch', 'Fetch'],
@@ -1082,11 +1158,15 @@ async function act(a, v = '', x, y) {
     currentFile = null
     if (!s.log.some((c) => c.id === v)) {
       limit = 30000
-      s = await api('state', { limit })
-      if (!s.log.some((c) => c.id === v)) s.log.push(await api('inspect', { id: v }))
+      const ticket = ++serial
+      const next = await api('state', { limit })
+      if (ticket !== serial) return
+      if (!next.log.some((c) => c.id === v)) next.log.push(await api('inspect', { id: v }))
+      if (ticket !== serial) return
+      s = next
       graph()
     }
-    if (query || viewState.author) {
+    if ((query || viewState.author) && !viewState.visible?.has(v)) {
       viewState.author = ''
       query = ''
       graph()
@@ -1104,7 +1184,16 @@ async function act(a, v = '', x, y) {
     serial++
     return graph()
   }
-  if (a === 'ref') return act('commitRow', s.refs.find((r) => r.type + '/' + r.name === v).id)
+  if (a === 'ref') {
+    const target = s.refs.find((r) => r.type + '/' + r.name === v)
+    if (!target) return
+    if (!viewState.visible?.has(target.id)) {
+      query = ''
+      viewState = { hidden: [], solo: '' }
+      graph()
+    }
+    return act('commitRow', target.id)
+  }
   if (a === 'copy' || a === 'copyText') {
     await navigator.clipboard.writeText(a === 'copy' ? v : viewer.source)
     return toast('복사했습니다.')
@@ -1387,6 +1476,11 @@ document.onchange = (e) => {
 document.onclick = (e) => {
   const b = e.target.closest('[data-a]')
   menu.hidden = true
+  if (b?.dataset.a === 'ref' && e.detail >= 2 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    e.preventDefault()
+    if (e.detail === 2) go('activateRef', b.dataset.v)
+    return
+  }
   if (b?.dataset.a === 'commitRow' && (e.ctrlKey || e.metaKey || e.shiftKey)) {
     multiSelect(b.dataset.v, e.shiftKey)
     return

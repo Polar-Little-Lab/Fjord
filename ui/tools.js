@@ -28,7 +28,7 @@ function extendMenu(items, a, v) {
     if (r.type === 'heads')
       items.push(['track', '추적 브랜치 설정', r.name], ['predict', '병합 충돌 사전 확인', r.name])
     if (r.type === 'remotes')
-      items.push(['remoteSwitch', '추적 브랜치 만들기', r.name], ['remoteDrop', '원격 브랜치 삭제', r.name])
+      items.push(['remoteSwitch', '추적 브랜치로 전환', r.name], ['remoteDrop', '원격 브랜치 삭제', r.name])
     if (r.type === 'tags') items.push(['tagDrop', '원격 태그 삭제', r.name])
   }
   if (a === 'submodule') items.push(['modulePointer', '포인터 SHA 스테이징', v])
@@ -279,6 +279,7 @@ function settings() {
         ['theme', '밝은 테마', !!pref.light],
         ['language', '주 화면 언어', pref.english ? 'English' : '한국어'],
         ['zoom', '화면 배율', (pref.zoom || 100) + '%'],
+        ['graphDepth', '처음 불러올 커밋 수', (pref.graphDepth || 2000).toLocaleString() + '개'],
         ['density', '그래프 행 간격', (pref.density || 32) + ' px'],
         ['restoreTabs', '시작 시 탭 복원', !!pref.restore],
         ['toggleWatch', '외부 변경 감지', !pref.noWatch],
@@ -589,7 +590,7 @@ const extra = {
   },
   solo: (v) => {
     viewState.expanded = []
-    viewState.solo = viewState.solo ? '' : v
+    viewState.solo = viewState.solo === v ? '' : v
     viewState.hidden = viewState.hidden.filter((x) => x !== v)
     graph()
   },
@@ -622,7 +623,6 @@ const extra = {
     ask('원격 주소 변경', [['value', '새 URL']], (d) => change('remoteEdit', { name, ...d })),
   remoteDelete: (name) => change('remoteDelete', { name }, name + ' 로컬 원격 설정을 제거할까요?'),
   track: (name) => ask('추적 대상 설정', [['value', '원격/브랜치']], (d) => change('track', { name, ...d })),
-  remoteSwitch: (name) => change('remoteSwitch', { name }, name + ' 추적 브랜치를 생성할까요?'),
   remoteDrop: (v) => {
     const [name, ...rest] = v.split('/')
     return change('remoteDrop', { name, value: rest.join('/') }, v + ' 원격 브랜치를 삭제할까요?')
@@ -788,7 +788,7 @@ const extra = {
   keys: () =>
     simple(
       '키보드 단축키',
-      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   파일 추가 / 해제',
+      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + Shift + B   브랜치 전환\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   파일 추가 / 해제',
     ),
   allSearch: async () => {
     if (!query.trim()) return toast('검색어를 입력하세요.')
@@ -874,8 +874,8 @@ document.addEventListener('drop', (e) => {
       tabs.splice(j, 0, tabs.splice(i, 1)[0])
       render()
     }
-  } else if (drag.a === 'ref' && b.dataset.v === 'heads/' + s.branch && drag.v !== b.dataset.v) {
-    go('merge', drag.v.slice(drag.v.indexOf('/') + 1))
+  } else if (drag.a === 'ref' && b.dataset.a === 'ref' && drag.v !== b.dataset.v) {
+    branchDrop(drag.v, b.dataset.v, e.clientX, e.clientY)
   } else if (drag.col && b.dataset.col && +drag.col > 2 && +b.dataset.col > 2) {
     const o = pref.order || [3, 4, 5],
       i = o.indexOf(+drag.col),
@@ -906,6 +906,8 @@ function onDraw() {
   savePref('tabs', tabs)
   $$('[data-a=open],[data-a=ref]').forEach((b) => {
     b.draggable = true
+    if (b.dataset.a === 'ref' && typeof refHint === 'function')
+      b.title = refHint({ name: b.textContent, type: b.dataset.v.split('/')[0] })
     if (b.dataset.a === 'open') b.title = b.dataset.v
     if (b.dataset.a === 'open' && !b.closest('#repoResults') && pref.aliases[b.dataset.v])
       b.querySelector('span').textContent = pref.aliases[b.dataset.v]

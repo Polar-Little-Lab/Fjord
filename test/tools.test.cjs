@@ -456,3 +456,33 @@ test('wide diff realigns after long inserts and deletions', () => {
     assert.equal(pairs.filter(([i, j]) => i !== null && j !== null && left[i] === right[j]).length, 250)
   }
 })
+for (const encoding of ['utf16le', 'utf16be'])
+  test(encoding + ' partial stage, stale data, reverse and undo preserve BOM and CRLF', async (t) => {
+    const { cmd, root, g, name } = await setup(t)
+    const encode = (s) => require('iconv-lite').encode('\ufeff' + s, encoding)
+    const disk = (s) => fs.writeFile(path.join(root, name), encode(s))
+    const index = () => git(root, ['show', ':' + name], '', [0], {}, undefined, true)
+    const old = '처음\r\n중간\r\n끝',
+      after = '변경😀\r\n중간\r\n마지막'
+    await disk(old)
+    await g('commit', '-am', 'wide')
+    await disk(after)
+    const part = async (cached = false) => {
+      const { source, token, charset } = await cmd('diffText', { name, cached })
+      assert.equal(charset, encoding)
+      return { name, cached, source, token, index: 0 }
+    }
+    const data = await part()
+    await disk(after + '!')
+    await assert.rejects(cmd('hunk', data))
+    await disk(after)
+    await cmd('hunk', { ...data, lines: [0, 1] })
+    assert.deepEqual(await index(), encode('변경😀\r\n중간\r\n끝'))
+    await cmd('hunk', await part(true))
+    assert.deepEqual(await index(), encode(old))
+    await cmd('undo')
+    assert.deepEqual(await index(), encode('변경😀\r\n중간\r\n끝'))
+    await cmd('hunk', await part())
+    assert.deepEqual(await index(), encode(after))
+    assert.deepEqual(await fs.readFile(path.join(root, name)), encode(after))
+  })

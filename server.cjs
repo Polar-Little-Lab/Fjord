@@ -111,7 +111,7 @@ function start(pick) {
         }
         if (d.op === 'init') await git(undefined, ['init', '-b', 'main', '--', d.root])
         const root = (await git(d.root, ['rev-parse', '--show-toplevel'])).trimEnd()
-        const result = await state(root)
+        const result = await state(root, d.limit)
         roots.add(root)
         return json({ result })
       }

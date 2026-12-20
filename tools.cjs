@@ -367,3 +367,4 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
   }
 }
 module.exports = tools
+module.exports.regular = regular

@@ -1,10 +1,19 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC4](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.4)이며 main은 **0.3.0-rc.4**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC4](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.4)이며 main은 **0.3.1-dev.5**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
+
+## main 개발판
+
+- [왼쪽 목록과 그래프의 브랜치 이름](docs/branch-menu.png)을 한 번 클릭하면 커밋을 보고, 더블클릭하면 전환합니다. 변경 사항이 있으면 WIP를, 없으면 새 HEAD를 선택합니다. 다른 워크트리에서 사용 중이면 해당 탭으로 이동합니다.
+- 원격 브랜치를 더블클릭하면 기존 추적 브랜치를 찾고 없으면 만듭니다. 추적 후보가 여러 개이거나 이름이 겹치면 선택 창을 엽니다. 자동으로 변경을 버리거나 스태시하지 않습니다.
+- 왼쪽 브랜치에 포커스를 두고 Enter로 전환하거나 F2로 로컬 이름을 바꿉니다. 상단의 현재 브랜치 또는 Ctrl/⌘ + Shift + B로 [전환 목록](docs/picker.png)을 엽니다.
+- 브랜치를 다른 브랜치로 끌면 비교할 수 있습니다. 현재 브랜치에 놓으면 병합, 현재 브랜치를 다른 곳에 놓으면 Rebase도 선택할 수 있습니다.
+- [커밋 검색](docs/search.png)에서 Enter와 Shift + Enter로 다음·이전 결과를 보고 Esc로 검색을 해제합니다. 설정에서 초기 그래프 크기를 조절할 수 있습니다.
+- 인덱스와 비교 대상의 BOM이 같은 5MB 이하 UTF-16 LE/BE 추적 파일에서 줄과 묶음을 스테이징하거나 해제할 수 있습니다. Git이 바이너리로 판별한 변경을 대상으로 합니다.
 
 ## RC4 변경 사항
 

@@ -380,3 +380,81 @@ body.light .mod {
 #choices button:focus-visible {
   outline-offset: -2px;
 }
+.refEntry {
+  position: relative;
+}
+.refEntry[hidden],
+.searchReview[hidden] {
+  display: none;
+}
+.refActions {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  visibility: hidden;
+}
+.refEntry:hover .refActions,
+.refEntry:focus-within .refActions,
+.refEntry:has([aria-pressed='true']) .refActions {
+  visibility: visible;
+}
+aside details .refEntry:is(:hover, :focus-within, :has([aria-pressed='true'])) > button {
+  padding-right: 60px;
+}
+aside details .refEntry .refActions button {
+  width: 25px;
+  height: 25px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 4px;
+}
+.refActions button[aria-pressed='true'],
+.refActions button:hover {
+  background: var(--sel);
+}
+.refEntry.mutedRef > button .ell {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+#scroll .pill[data-a='ref'] {
+  cursor: pointer;
+}
+#scroll .pill[data-a='ref']:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#scroll .row mark {
+  background: #f1c76b;
+  color: #252127;
+  border-radius: 2px;
+}
+.searchReview {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 10px;
+  padding: 4px 14px;
+  background: var(--rail);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.searchReview button {
+  color: var(--hot);
+  min-height: 28px;
+}
+.searchReview #matchStats {
+  min-width: 0;
+  flex: 1;
+}
+.searchReview kbd {
+  font: inherit;
+}
+@media (max-width: 1100px) {
+  .searchReview kbd {
+    display: none;
+  }
+}

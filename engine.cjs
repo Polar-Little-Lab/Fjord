@@ -90,7 +90,7 @@ const split = (s) => s.split('\0').filter(Boolean)
 function readRefs(g) {
   return g(
     'for-each-ref',
-    '--format=%(refname)%00%(objectname)%00%(*objectname)',
+    '--format=%(refname)%00%(objectname)%00%(*objectname)%00%(upstream)%00%(symref)',
     'refs/heads',
     'refs/remotes',
     'refs/tags',
@@ -171,14 +171,21 @@ async function state(root, limit = 400) {
     history: require('./undo.cjs').availability(root),
     name: path.basename(root),
     head,
+    detached: !branch.trim(),
     branch: branch.trim() || head.slice(0, 8),
     progress: progress[0],
     upstream: list(upstream)[0]?.slice(3),
     remotes: list(remotes),
     modules,
     refs: list(refs).map((l) => {
-      let [full, id, peeled] = l.split('\0')
-      return { type: full.split('/')[1], name: full.split('/').slice(2).join('/'), id: peeled || id }
+      let [full, id, peeled, upstream, symbolic] = l.split('\0')
+      return {
+        type: full.split('/')[1],
+        name: full.split('/').slice(2).join('/'),
+        id: peeled || id,
+        upstream,
+        symbolic,
+      }
     }),
     changes: split(raw).map((l) => ({
       x: l[0],
@@ -217,6 +224,10 @@ async function run(root, d, job) {
       file(n),
     ]
     const bytes = await git(root, args, '', d.untracked ? [0, 1] : [0], {}, undefined, true)
+    if (!d.untracked && /^Binary files .* differ$/m.test(bytes.toString())) {
+      const wide = await require('./wide.cjs')(root, d, git)
+      if (wide) return wide
+    }
     return require('./codec.cjs').diffText(bytes, d.charset)
   }
   switch (op) {
@@ -326,7 +337,9 @@ async function run(root, d, job) {
       return require('./undo.cjs').indexChange(root, g, () => g('reset', '-q', '--', d.all ? '.' : file(n)))
     case 'hunk': {
       check(!d.untracked || !d.cached)
-      const { source, charset } = await diff()
+      const { source, charset, apply } = await diff()
+      if (apply) return require('./undo.cjs').indexChange(root, g, apply)
+      check(!d.token, '파일 형식이 바뀌었습니다. 다시 열어 주세요.')
       check(source === d.source, '파일이 변경됐습니다. 다시 열어 주세요.')
       const patch = require('./patch.cjs')(source, d.index, d.lines, d.cached)
 
@@ -348,6 +361,23 @@ async function run(root, d, job) {
           git(root, ['commit', ...(d.amend ? ['--amend'] : []), '-m', v], '', [0], env),
         )
       return d.amend ? apply() : require('./undo.cjs').commitChange(root, g, apply)
+    }
+    case 'switchRef': {
+      const name = ref(n)
+      const branch = (await git(root, ['symbolic-ref', '-q', '--short', 'HEAD'], '', [0, 1])).trim()
+      const head = (await git(root, ['rev-parse', '-q', '--verify', 'HEAD'], '', [0, 1])).trim()
+      check(
+        head === d.expected && (branch || head.slice(0, 8)) === d.branch,
+        '현재 브랜치가 바뀌었습니다. 다시 선택하세요.',
+      )
+      await g('check-ref-format', 'refs/heads/' + name)
+      if (d.remote) {
+        check(typeof d.remote === 'string' && d.remote.startsWith('refs/remotes/'))
+        await g('show-ref', '--verify', '--quiet', d.remote)
+        return g('switch', '--track', '-c', name, d.remote)
+      }
+      await g('show-ref', '--verify', '--quiet', 'refs/heads/' + name)
+      return g('switch', '--no-guess', '--', name)
     }
     case 'switch':
       return g('switch', ref(n))

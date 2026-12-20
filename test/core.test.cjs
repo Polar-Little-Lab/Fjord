@@ -262,3 +262,30 @@ test('shallow clones can deepen, fetch full history and show tracking divergence
   const st = await state(target)
   assert.deepEqual([st.ahead, st.behind], [1, 1])
 })
+test('switchRef tracks remotes and refuses stale HEAD and conflicting edits', async (t) => {
+  const { first, cmd, g, root, write, name, initial } = await example(t)
+  await first()
+  const head = (await state(root)).head
+  await g('switch', '-c', 'local')
+  await write('other')
+  await g('commit', '-am', 'other')
+  await g('switch', 'main')
+  await write('pending')
+  await assert.rejects(cmd('switchRef', { name: 'local', branch: 'main', expected: head }))
+  assert.equal(await fs.readFile(path.join(root, name), 'utf8'), 'pending')
+  await write(initial)
+  await g('remote', 'add', 'origin', root)
+  await g('update-ref', 'refs/remotes/origin/topic', 'local')
+  await cmd('switchRef', {
+    name: 'topic',
+    branch: 'main',
+    expected: head,
+    remote: 'refs/remotes/origin/topic',
+  })
+  const result = await state(root)
+  assert.equal(result.branch, 'topic')
+  assert.equal(result.refs.find((r) => r.name === 'topic').upstream, 'refs/remotes/origin/topic')
+  await assert.rejects(cmd('switchRef', { name: 'main', branch: 'main', expected: head }))
+  await cmd('switchRef', { name: 'main', branch: 'topic', expected: result.head })
+  assert.equal((await state(root)).head, head)
+})
