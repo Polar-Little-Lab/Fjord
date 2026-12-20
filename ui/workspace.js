@@ -396,23 +396,77 @@ Object.assign(extra, {
       return extra.prStacks()
     })
   },
-  accountCenter: () =>
-    options('계정 · 로컬 CLI 인증', [
-      [
-        'chooseCLI',
-        'CLI 설정 · ' +
-          ((pref.cliProfiles || []).find((p) => p.id === pref.cliByRepo?.[s?.root])?.label ||
-            '시스템 기본값'),
-      ],
-      ['accountInfo', 'GitHub 계정 확인', 'github'],
-      ['accountInfo', 'GitLab 계정 확인', 'gitlab'],
-      ['orgs', 'GitHub 조직 목록'],
-      ['authTerminal', 'GitHub 브라우저 로그인', 'gh auth login --web --hostname github.com'],
-      ['authTerminal', 'GitHub CLI 활성 계정 변경', 'gh auth switch --hostname github.com'],
-      ['authTerminal', 'GitLab 로그인', 'glab auth login'],
-      ['authTerminal', 'GitHub 로그아웃', 'gh auth logout --hostname github.com'],
-      ['authTerminal', 'GitLab 로그아웃', 'glab auth logout'],
-    ]),
+  accountCenter: () => {
+    const profile = pref.cliByRepo?.[s?.root] || ''
+    const title = pref.cliProfiles?.find((p) => p.id === profile)?.label || '시스템 기본값'
+    function card(github) {
+      const service = github ? 'GitHub' : 'GitLab'
+      return (
+        '<section class="providerCard"><div class="flex"><strong>' +
+        service +
+        '</strong>' +
+        grow +
+        '<span class="dim" id="' +
+        service +
+        'State" role="status">계정 확인 전</span></div>' +
+        '<div class="modalTools">' +
+        btn(
+          'authTerminal',
+          'User',
+          'CLI 로그인',
+          github ? 'gh auth login --web --hostname github.com' : 'glab auth login',
+          'primary',
+        ) +
+        (github && window.fjordAccount
+          ? btn('deviceLogin', null, 'OAuth 기기 인증') + btn('organizationSSO', null, '조직 SSO')
+          : '') +
+        (github
+          ? btn('orgs', null, '조직 목록') +
+            btn('authTerminal', null, '계정 전환', 'gh auth switch --hostname github.com')
+          : '') +
+        btn(
+          'authTerminal',
+          null,
+          'CLI 로그아웃',
+          github ? 'gh auth logout --hostname github.com' : 'glab auth logout',
+        ) +
+        '</div></section>'
+      )
+    }
+    modal(
+      '계정 및 연동',
+      '<div class="modalTools">' +
+        btn('chooseCLI', 'Settings', 'CLI 설정 · ' + title) +
+        grow +
+        '<button id="refreshAccounts">연결 상태 확인</button></div><p class="dim">이 저장소의 PR과 이슈에 사용할 계정입니다. Git 전송 인증은 별도로 관리됩니다.</p>' +
+        card(true) +
+        card(false),
+      true,
+    )
+    const refresh = $('#refreshAccounts')
+    refresh.onclick = async () => {
+      refresh.disabled = true
+      await Promise.all(
+        ['GitHub', 'GitLab'].map(async (service) => {
+          const label = $('#' + service + 'State')
+          label.textContent = '확인 중…'
+          try {
+            const { login } = await api('account', { provider: service.toLowerCase() })
+            const oauth =
+              service === 'GitHub' &&
+              window.fjordAccount &&
+              (await window.fjordAccount('status', profile)).connected
+            label.textContent = (oauth ? 'OAuth' : 'CLI') + ' · @' + login
+            label.classList.add('connected')
+          } catch {
+            label.textContent = 'CLI 설치와 로그인 확인 필요'
+            label.classList.remove('connected')
+          }
+        }),
+      )
+      refresh.disabled = false
+    }
+  },
   chooseCLI: () => {
     if (!s) return toast('저장소를 먼저 여세요.')
     options('이 저장소의 GitHub · GitLab CLI 설정', [

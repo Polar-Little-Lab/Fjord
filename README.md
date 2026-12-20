@@ -1,19 +1,22 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC5](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.5)이며 main은 **0.3.1-dev.6**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC6](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.6)입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
 
-## RC5 이후 개발판
+## RC6 변경 사항
+
+- [PR 생성](docs/stack-create.png)에서 기준 브랜치에 연결된 스택 순서를 확인하고 초안을 만들 수 있습니다.
+- [계정 및 연동](docs/accounts.png)에서 서비스별 CLI 상태와 전환 작업을 확인하세요. 데스크톱에서 GitHub 기기 로그인을 사용하려면 gh와 Device Flow를 켠 OAuth 앱의 공개 Client ID가 필요합니다. 세션은 앱 종료 시 사라집니다. Git 전송 인증은 별도입니다.
 
 - [워크트리 탭](docs/worktree-tabs.png)은 같은 저장소의 탭이 둘 이상이면 자동으로 묶입니다. 점선 손잡이를 끌면 그룹이 이동합니다. 탭 우클릭으로 그룹을 닫고 Ctrl/⌘ + Shift + T로 한 번에 복원할 수 있습니다. 최근 닫은 기록은 이번 실행에서 최대 20건입니다.
 - [PR 스택](docs/stack-list.png)에서 마지막 PR의 재배치 버튼을 누르면 [브랜치 순서와 커밋 수](docs/stack-plan.png)를 먼저 보여줍니다. GitHub CLI가 없어도 로컬 스택 구성에서 기준 브랜치부터 한 줄에 하나씩 적을 수 있습니다. 예를 들어 main, feature/1, feature/2 순으로 입력하면 feature/1을 main 위에 올리고 feature/2를 새 feature/1 위에 올립니다.
-- 기준과 대상은 모두 로컬 브랜치입니다. 필요한 원격 변경은 먼저 동기화하세요. 대상 브랜치를 다른 워크트리에서 사용 중이거나 이력에 병합 커밋이 있으면 중단합니다. 원격 Push는 실행하지 않습니다. 마지막 재배치는 같은 세션의 PR 스택 메뉴에서 되돌릴 수 있습니다.
+- 기준과 대상은 모두 로컬 브랜치입니다. 필요한 원격 변경은 먼저 동기화하세요. 대상 브랜치를 다른 워크트리에서 사용 중이거나 이력에 병합 커밋이 있으면 중단합니다. [스택 Push](docs/stack-push.png)는 별도 확인 후 --atomic과 브랜치별 --force-with-lease로 실행합니다. 되돌리기는 로컬에만 적용됩니다. 마지막 재배치는 같은 세션의 PR 스택 메뉴에서 되돌릴 수 있습니다.
 - [팀 공유](docs/team-feed.png)에서 제목·작성자·종류를 필터링할 수 있습니다. 자동 동기화를 켜면 창을 열어 둔 동안 15초마다 채널에 변경이 있는지 확인합니다.
 - 터미널을 열 때 현재 저장소의 세션을 우선합니다. 터미널에서 macOS는 ⌘ + Option + N 또는 W, Windows와 Linux는 Ctrl + Shift + N 또는 W로 세션을 만들거나 닫습니다. 세션 이동은 ⌘ + Option + ←/→ 또는 Ctrl + Page Up/Down을 사용합니다.
-- 환경설정의 Fjord 정보에서 GitHub CLI를 통한 일일 업데이트 알림과 사전 배포 포함 여부를 각각 켤 수 있습니다. 설치 파일은 GitHub Releases에서 직접 받습니다.
+- 환경설정의 Fjord 정보에서 GitHub CLI를 통한 일일 업데이트 알림과 사전 배포 포함 여부를 각각 켤 수 있습니다. 새 버전의 설치 파일을 내려받으면 SHA256SUMS.txt와 대조하고 폴더에서 표시합니다. 설치는 직접 진행하세요.
 
 ## RC5 변경 사항
 
@@ -116,4 +119,4 @@ Linux에서 node-pty를 빌드하려면 Python 3, make, C++ 컴파일러가 필�
 - `npm run test:desktop` — 설치한 Electron에서 저장소 열기·터미널·재시작 복원을 검사합니다. FJORD_BINARY로 패키징된 실행 파일을 지정할 수 있습니다.
 - [CI 실행 내역](https://github.com/Polar-Little-Lab/Fjord/actions) · [남은 구현과 검증](ROADMAP.md) · [아이콘 라이선스](LICENSE-lucide)
 
-실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC5 배포 절차와 검증 항목](RC5.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.
+실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC6 배포 절차와 검증 항목](RC6.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.

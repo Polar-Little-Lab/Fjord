@@ -984,16 +984,28 @@ function publish(kind, number) {
   const fields = kind === 'comment' ? [] : [['title', '제목']]
   if (kind === 'review') fields.push(['base', '대상 브랜치', 'main'])
   fields.push(['body', '본문', '', 'textarea'])
-  return ask(
+  const pending = ask(
     (provider === 'github' ? 'GitHub' : 'GitLab') +
       ' · ' +
       { comment: '댓글', review: provider === 'github' ? 'PR 생성' : 'MR 생성', issue: '이슈 생성' }[kind],
     fields,
     async (data) => {
-      if (!confirm(provider + '에 ' + (data.title || data.body) + ' 내용을 게시할까요?')) return
+      if (kind === 'review' && data.base === s.branch) throw Error('다른 대상 브랜치를 선택하세요.')
+      if (
+        !confirm(
+          provider +
+            (data.base ? ' · ' + s.branch + ' → ' + data.base + ' ' : '') +
+            '에 ' +
+            (data.title || data.body) +
+            ' 내용을 게시할까요?',
+        )
+      )
+        return
       simple('게시 결과', await api('publish', { kind, provider, number, ...data }))
     },
   )
+  if (kind === 'review' && provider === 'github') stackComposer()
+  return pending
 }
 Object.assign(extra, {
   launch: launchpad,

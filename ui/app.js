@@ -231,6 +231,7 @@ async function change(op, data = {}, prompt) {
       hunk: data.cached ? '선택 변경 스테이징 해제' : '선택 변경 스테이징 완료',
       stashFilesSelected: '선택한 파일을 보관했습니다.',
       ignore: '무시 규칙을 추가했습니다.',
+      stackPush: '스택 Push 완료',
       stackUndo: '재배치 전으로 되돌렸습니다.',
       stage: '스테이징 완료',
       unstage: '스테이징 해제',
@@ -633,7 +634,10 @@ function rows() {
           '<span draggable="true" data-a="ref" data-v="' +
           esc(r.type + '/' + r.name) +
           '" title="' +
-          esc(typeof refHint === 'function' ? refHint(r) : r.name) +
+          esc(
+            (typeof stackTitle === 'function' ? stackTitle(r) : '') +
+              (typeof refHint === 'function' ? refHint(r) : r.name),
+          ) +
           '" class="pill" style="color:' +
           (r.type === 'tags' ? '#efbe73' : col) +
           '">' +
@@ -978,7 +982,10 @@ function context(a, v, x, y) {
     const r = s.refs.find((r) => r.type + '/' + r.name === v)
     if (!r) return
     const n = r.name
+    const pr = prFor(r)
     items = [
+      pr && ['inspectPR', 'PR #' + pr.number + ' 보기', pr.number],
+      pr && pr.total > 1 && ['planStack', '스택 전체 재배치', JSON.stringify(pr.chain)],
       ['commitRow', '커밋으로 이동', r.id],
       ['copy', '이름 복사', n],
       ['compare', '작업 폴더와 비교', r.id],
@@ -1759,7 +1766,7 @@ async function hostingView(kind, number, override) {
                     ? btn('comment', 'FileText', '댓글', r.id) + btn('approve', 'Check', '승인', r.id)
                     : btn('closeIssue', 'X', '이슈 닫기', r.id) +
                       btn('reopenIssue', 'Undo', '다시 열기', r.id)) +
-                '<p style="white-space:pre-wrap">' +
+                '<div id="prStackView"></div><p style="white-space:pre-wrap">' +
                 esc(r.body) +
                 '</p></div>'
               : btn(
@@ -1773,6 +1780,8 @@ async function hostingView(kind, number, override) {
           .join('')
       : '<p class="pad dim">열린 항목이 없습니다.</p>') +
     '</div>'
+  if (number && kind === 'reviews' && provider === 'github' && $('#prStackView'))
+    reviewStackPanel(number, $('#prStackView'))
 }
 function splitDiff(source) {
   const pane = document.createElement('div')

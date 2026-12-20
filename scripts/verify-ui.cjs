@@ -156,10 +156,11 @@ async function test() {
     )
     // Exercise real renderers with isolated provider data. Never write to a remote service.
     const fixtures = {
+      account: { login: 'polar', name: 'Polar' },
       stacks: [1, 2, 3].map((n) => ({
         number: n,
         headRefName: 'feature/' + n,
-        baseRefName: n === 1 ? 'main' : 'feature/' + (n - 1),
+        baseRefName: n === 1 ? 'develop' : 'feature/' + (n - 1),
         title: 'Review stack ' + n,
       })),
       updates: {
@@ -245,6 +246,17 @@ async function test() {
         )
         if (name === 'editHook') await page.locator('dialog [data-a=editHook]').first().click()
         if (name === 'editHook') await page.waitForSelector('#writeHook')
+        if (name === 'accountCenter') {
+          await page.click('#refreshAccounts')
+          await page.waitForSelector('#GitHubState.connected')
+        }
+        if (name === 'writeReview') {
+          await page.fill('dialog [name=base]', 'feature/3')
+          await page.waitForFunction(() =>
+            document.querySelector('.stackPreview')?.textContent.includes('#3'),
+          )
+          await page.check('dialog [name=draft]')
+        }
         if (name === 'checkUpdate') await page.waitForSelector('dialog [data-a=copy]')
         if (name === 'exchange') {
           await page.waitForSelector('#feed .choice')
@@ -761,6 +773,7 @@ async function test() {
     await page.waitForSelector('#menu [data-a=cherries]')
     await page.keyboard.press('Escape')
     console.log('PASS filtered batch staging, keyboard unstage, drag, range comparison, tab and cherry menus')
+    fixtures.stacks[0].baseRefName = 'main'
     const stackRepo = path.join(dir, 'Stack')
     await git(dir, ['init', '-b', 'main', stackRepo])
     const sg = (...args) => git(stackRepo, args)
@@ -776,6 +789,10 @@ async function test() {
       await sg('switch', '-c', 'feature/' + i)
       await append('step' + i)
     }
+    const bare = path.join(dir, 'Stack.git')
+    await git(dir, ['init', '--bare', bare])
+    await sg('remote', 'add', 'origin', bare)
+    await sg('push', 'origin', '--all')
     const oldTip = await sg('rev-parse', 'feature/3')
     await sg('switch', 'main')
     await append('advance')
@@ -797,6 +814,16 @@ async function test() {
     )
     assert.notEqual(await sg('rev-parse', 'feature/3'), oldTip)
     assert.equal(await sg('rev-parse', 'feature/3~3'), await sg('rev-parse', 'main'))
+    await click('chooseStackRemote')
+    await page.click('[data-a=reviewPush]')
+    await page.waitForSelector('#sendStack')
+    await checkModal('stack-push')
+    await page.click('#sendStack')
+    await page.waitForFunction(
+      () => !waiting && document.querySelector('#toast').textContent.includes('스택 Push 완료'),
+    )
+    const publishedTip = await git(bare, ['rev-parse', 'feature/3'])
+    assert.notEqual(publishedTip, oldTip)
     await click('prStacks')
     await page.waitForSelector('[data-a=reverseStack]')
     page.once('dialog', (d) => d.accept())
@@ -805,6 +832,7 @@ async function test() {
       () => !waiting && document.querySelector('#toast').textContent.includes('재배치 전으로 되돌렸습니다.'),
     )
     assert.equal(await sg('rev-parse', 'feature/3'), oldTip)
+    assert.equal(await git(bare, ['rev-parse', 'feature/3']), publishedTip)
     const account = await page.evaluate(() => {
       const data = {
         version: '0.3.0-rc.9',
@@ -820,7 +848,24 @@ async function test() {
       ]
     })
     assert.deepEqual(account, ['', 'v0.3.0-rc.10', true])
-    console.log('PASS group drag, GitHub stack preview, real local rebase and undo, release channels')
+    await page.evaluate(() => {
+      window.fjordAccount = async (action) =>
+        action === 'begin'
+          ? { code: 'TEST-DEMO', delay: 500 }
+          : action === 'poll'
+            ? { connected: true }
+            : { connected: false }
+      go('accountCenter')
+    })
+    await page.click('[data-a=deviceLogin]')
+    await page.fill('dialog [name=client]', 'testclientid')
+    await page.click('dialog .primary')
+    await page.waitForSelector('#deviceOpen')
+    await page.waitForSelector('[data-a=accountInfo]')
+    await page.keyboard.press('Escape')
+    console.log(
+      'PASS group drag, stack preview, local rebase, atomic test remote push and undo, release channels and device login UI',
+    )
     assert.deepEqual(errors, [])
     console.log('PASS workspace, commit, WIP, diff, highlight, context, settings, files, conflict')
   } finally {

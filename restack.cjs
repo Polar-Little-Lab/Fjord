@@ -38,7 +38,76 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
       commands.concat('prepare', 'commit', '').join('\n'),
     )
   }
-  if (d.op === 'stackUndoInfo') return last.get(root) || null
+  if (d.op === 'stackUndoInfo') {
+    const plan = last.get(root)
+    if (!plan) return null
+    const { pendingPush, ...info } = plan
+    return info
+  }
+  if (d.op === 'stackPushPreview' || d.op === 'stackPush') {
+    const plan = last.get(root)
+    check(plan && plan.backup === d.backup, '이 세션에서 재배치한 스택을 다시 선택하세요.')
+    const remote = ref(d.remote)
+    check((await g('remote')).split('\n').includes(remote), '등록된 원격을 선택하세요.')
+    const url = (await g('remote', 'get-url', '--push', '--all', remote)).trim()
+    check(
+      url && !/[\r\n]/.test(url) && url === (await g('remote', 'get-url', remote)).trim(),
+      '단일 주소로 가져오기와 Push를 하는 원격만 지원합니다.',
+    )
+    const mirror = await git(root, ['config', '--bool', '--get', 'remote.' + remote + '.mirror'], '', [0, 1])
+    check(mirror.trim() !== 'true', '미러 원격에는 스택을 Push할 수 없습니다.')
+    const rows = plan.rows.filter((r) => r.old !== r.next)
+    const refs = rows.map((r) => 'refs/heads/' + r.name)
+    const online = new Map(
+      (await g('ls-remote', '--heads', remote, ...refs))
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => {
+          const [id, name] = l.split('\t')
+          return [name, hash(id)]
+        }),
+    )
+    const leases = [],
+      specs = [],
+      changes = []
+    for (const [i, r] of rows.entries()) {
+      const name = refs[i],
+        before = online.get(name)
+      check(
+        (await g('rev-parse', '--verify', name)).trim() === r.next,
+        r.name + ' 로컬 브랜치가 재배치 후 변경됐습니다.',
+      )
+      check(
+        !before || before === r.old || before === r.next,
+        r.name + ' 원격에 다른 변경이 있습니다. Fetch 후 이력을 확인하세요.',
+      )
+      if (before === r.next) continue
+      leases.push('--force-with-lease=' + name + ':' + (before || ''))
+      specs.push(r.next + ':' + name)
+      changes.push({ name: r.name, before: before || '', next: r.next })
+    }
+    if (d.op === 'stackPushPreview') {
+      const ticket = randomUUID()
+      plan.pendingPush = { ticket, remote, url, changes }
+      return { ticket, changes }
+    }
+    const expected = plan.pendingPush
+    delete plan.pendingPush
+    check(
+      expected &&
+        expected.ticket === d.ticket &&
+        expected.remote === remote &&
+        expected.url === url &&
+        JSON.stringify(changes) === JSON.stringify(expected.changes) &&
+        changes.length,
+      'Push 계획이 달라졌습니다. 다시 확인하세요.',
+    )
+    await g('push', '--atomic', '--no-follow-tags', '--recurse-submodules=no', ...leases, remote, ...specs)
+    plan.pushed = remote
+    return true
+  }
+
   if (d.op === 'stackUndo') {
     const plan = last.get(root)
     check(plan && plan.backup === d.backup, '되돌릴 스택이 없습니다.')

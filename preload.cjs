@@ -16,3 +16,9 @@ contextBridge.exposeInMainWorld('workspaceEvents', {
   listen: (callback) => ipcRenderer.on('workspace-change', (_, root) => callback(root)),
 })
 contextBridge.exposeInMainWorld('openFjordRelease', (tag) => ipcRenderer.invoke('open-fjord-release', tag))
+contextBridge.exposeInMainWorld('fjordAccount', (action, profile, client) =>
+  ipcRenderer.invoke('github-session', action, profile, client),
+)
+contextBridge.exposeInMainWorld('fetchFjord', (tag, profile) =>
+  ipcRenderer.invoke('download-fjord', tag, profile),
+)

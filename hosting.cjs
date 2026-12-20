@@ -20,7 +20,7 @@ async function hosting(cwd, d) {
       timeout: 30000,
       windowsHide: true,
       maxBuffer: 4e6,
-      env: { ...require('./cli-profile.cjs')(d.profile), GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+      env: require('./github-session.cjs').githubEnv(bin, d.profile),
     })
     return [JSON.parse(stdout)].flat().map((r) => ({
       id: r.number ?? r.iid,
@@ -57,6 +57,7 @@ module.exports.publish = async function (cwd, d) {
     } else {
       args.push('create', '--title', d.title, gh ? '--body' : '--description', d.body)
       if (d.kind === 'review') args.push(gh ? '--base' : '--target-branch', d.base)
+      if (gh && d.kind === 'review' && d.draft === 'on') args.push('--draft')
       if (!gh) args.push('--yes')
     }
   }
@@ -65,7 +66,7 @@ module.exports.publish = async function (cwd, d) {
       cwd,
       timeout: 45000,
       windowsHide: true,
-      env: { ...require('./cli-profile.cjs')(d.profile), GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+      env: require('./github-session.cjs').githubEnv(bin, d.profile),
     })
     return stdout || '게시 요청 완료'
   } catch {

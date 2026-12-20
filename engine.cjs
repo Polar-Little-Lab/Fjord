@@ -287,6 +287,8 @@ async function run(root, d, job) {
         env,
       )
     }
+    case 'stackPushPreview':
+    case 'stackPush':
     case 'stackPlan':
     case 'stackUndoInfo':
     case 'stackUndo':

@@ -35,6 +35,41 @@ app.whenReady().then(async () => {
       'https://github.com/Polar-Little-Lab/Fjord/releases' + (tag ? '/tag/' + tag : ''),
     )
   })
+  const flow = require('./github-session.cjs').deviceFlow()
+  const ownFrame = (e) =>
+    e.senderFrame && e.senderFrame === e.sender.mainFrame && e.senderFrame.url === origin + '/'
+  ipcMain.handle('github-session', async (e, action, profile, client) => {
+    if (!ownFrame(e)) return
+    if (action === 'browser') return require('electron').shell.openExternal('https://github.com/login/device')
+    if (action === 'sso') {
+      if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(client)) throw Error('조직 이름을 확인하세요.')
+      return require('electron').shell.openExternal('https://github.com/orgs/' + client + '/sso')
+    }
+    return flow(action, profile, client)
+  })
+  let downloading = false
+  ipcMain.handle('download-fjord', async (e, tag, profile) => {
+    if (!ownFrame(e) || downloading) return
+    const release = require('./release-download.cjs')
+    const name = release.artifact(tag)
+    downloading = true
+    try {
+      const result = await dialog.showMessageBox({
+        type: 'question',
+        message: '다운로드 폴더에 저장할까요?',
+        detail: name,
+        buttons: ['취소', '다운로드'],
+        defaultId: 1,
+        cancelId: 0,
+      })
+      if (result.response !== 1 || !ownFrame(e)) return
+      const target = await release.download(app.getPath('downloads'), tag, profile)
+      require('electron').shell.showItemInFolder(target)
+      return name
+    } finally {
+      downloading = false
+    }
+  })
   const active = new Map()
   ipcMain.on('observe-workspace', (event, root) => {
     const owner = event.sender

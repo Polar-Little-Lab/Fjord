@@ -546,3 +546,92 @@ test('restack conflict, checked out branches and stale undo cannot partially mov
   await assert.rejects(cmd('stackUndo', { backup }))
   assert.equal((await tips())[1], heads[2])
 })
+
+test('stack push verifies leases, rejects remote drift without partial updates and keeps undo local', async (t) => {
+  const { root, g, chain, heads, cmd, tips } = await stackExample(t)
+  const bare = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-stack-remote-'))
+  t.after(() => fs.rm(bare, { recursive: true, force: true, maxRetries: 4 }))
+  const remote = (...a) => git(bare, a)
+  await remote('init', '--bare')
+  await g('remote', 'add', 'origin', bare)
+  await g('push', 'origin', ...chain)
+  const { backup } = await cmd('restack', { chain, heads })
+  const after = await tips()
+  const data = { remote: 'origin', backup }
+  const preview = await cmd('stackPushPreview', data)
+  assert.equal(preview.changes.length, 2)
+  assert.ok(!JSON.stringify(await cmd('stackUndoInfo')).includes(bare))
+  await remote('update-ref', 'refs/heads/' + chain[2], heads[0])
+  await assert.rejects(cmd('stackPush', { ...data, ticket: preview.ticket }), /다른 변경/)
+  assert.equal((await remote('rev-parse', chain[1])).trim(), heads[1])
+  await remote('update-ref', 'refs/heads/' + chain[2], heads[2])
+  const { ticket } = await cmd('stackPushPreview', data)
+  await cmd('stackPush', { ...data, ticket })
+  await cmd('stackUndo', { backup })
+  assert.deepEqual(await tips(), heads)
+  for (const i of [1, 2]) assert.equal((await remote('rev-parse', chain[i])).trim(), after[i])
+})
+
+test('GitHub device flow spaces requests, isolates profile, cancellation and disconnect', async () => {
+  const { deviceFlow, githubEnv } = require('../github-session.cjs')
+  const profile = require('node:crypto').randomUUID()
+  let time = 0,
+    calls = 0
+  const responses = [
+    { error: 'authorization_pending' },
+    { error: 'slow_down' },
+    { access_token: 'test-only' },
+  ]
+  const request = deviceFlow({
+    now: () => time,
+    post: async (path) => {
+      if (path === 'device/code')
+        return { user_code: 'DEMO', device_code: 'test-device', expires_in: 900, interval: 5 }
+      return responses[calls++]
+    },
+  })
+  const client = 'testclientid'
+  assert.deepEqual(await request('begin', profile, client), { code: 'DEMO', delay: 5000 })
+  await request('poll', profile)
+  assert.equal(calls, 0)
+  time = 5000
+  await request('poll', profile)
+  time = 10000
+  assert.equal((await request('poll', profile)).delay, 10000)
+  time = 16000
+  await request('poll', profile)
+  assert.equal(calls, 2)
+  time = 20000
+  assert.deepEqual(await request('poll', profile), { connected: true })
+  assert.equal(githubEnv('gh', profile).GH_TOKEN, 'test-only')
+  assert.equal(githubEnv('glab', profile).GH_TOKEN, undefined)
+  assert.equal(githubEnv('gh', require('node:crypto').randomUUID()).GH_TOKEN, undefined)
+  await request('disconnect', profile)
+  assert.equal(githubEnv('gh', profile).GH_TOKEN, undefined)
+  await request('begin', profile, client)
+  await request('cancel', profile)
+  await assert.rejects(request('poll', profile))
+})
+test('release downloads choose native assets and remove files on checksum mismatch', async (t) => {
+  const { artifact, download } = require('../release-download.cjs')
+  const tag = 'v0.3.0-rc.6'
+  assert.match(artifact(tag, 'darwin', 'arm64'), /mac-arm64.zip$/)
+  assert.match(artifact(tag, 'win32', 'x64'), /win-x64.exe$/)
+  assert.throws(() => artifact('../not-a-release'))
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-releases-'))
+  t.after(() => fs.rm(folder, { recursive: true, force: true, maxRetries: 4 }))
+  const file = artifact(tag),
+    data = 'test archive'
+  const hash = require('node:crypto').createHash('sha256').update(data).digest('hex')
+  const fake = (contents) => async (bin, args) => {
+    assert.equal(bin, 'gh')
+    assert.ok(args.includes(file))
+    const temp = args.at(-1)
+    await fs.writeFile(path.join(temp, file), contents)
+    await fs.writeFile(path.join(temp, 'SHA256SUMS.txt'), hash + '  ' + file + '\n')
+  }
+  await assert.rejects(download(folder, tag, '', fake('different')), /체크섬/)
+  assert.deepEqual(await fs.readdir(folder), [])
+  const target = await download(folder, tag, '', fake(data))
+  assert.equal(await fs.readFile(target, 'utf8'), data)
+})

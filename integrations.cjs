@@ -48,7 +48,7 @@ async function execute(root, d) {
       windowsHide: true,
       timeout: 25000,
       maxBuffer: 4e6,
-      env: { ...require('./cli-profile.cjs')(d.profile), GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+      env: require('./github-session.cjs').githubEnv(bin, d.profile),
     })
     if (d.op === 'organizations') return stdout.trim().split('\n').filter(Boolean)
     if (d.op === 'changeBase') return true
