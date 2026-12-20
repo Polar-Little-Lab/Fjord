@@ -5,7 +5,9 @@ async function run(){
  const root=await mkdtemp(path.join(tmpdir(),'fjord-desktop-'))
  await git(root,['init','-b','main'])
  const headless=process.platform==='linux'&&!process.env.DISPLAY
- const app=await _electron.launch({executablePath:process.env.FJORD_BINARY||require('electron'),args:[...(headless?['--ozone-platform=headless','--headless','--disable-gpu','--no-sandbox']:[]),...(process.env.FJORD_BINARY?[]:['.'])],timeout:18000})
+ const profile=await mkdtemp(path.join(tmpdir(),'fjord-profile-'))
+ const launch=()=>_electron.launch({executablePath:process.env.FJORD_BINARY||require('electron'),args:['--user-data-dir='+profile,...(headless?['--ozone-platform=headless','--headless','--disable-gpu','--no-sandbox']:[]),...(process.env.FJORD_BINARY?[]:['.'])],timeout:18000})
+ let app=await launch()
  try{
   const page=await app.firstWindow()
   page.setDefaultTimeout(6000)
@@ -15,6 +17,8 @@ async function run(){
   await page.click('dialog .primary')
   await page.waitForSelector('#scroll')
   console.log('PASS Electron opened repository')
+  await page.locator('[data-a=settings]').first().click()
+  await page.locator('[data-a=restoreTabs]').click()
   await app.evaluate(({dialog})=>{dialog.showMessageBox=async()=>({response:1})})
   await page.click('[data-a=terminal]')
   await page.waitForSelector('[data-a=termTab]')
@@ -22,6 +26,12 @@ async function run(){
   await page.keyboard.press('Enter')
   await page.waitForFunction(()=>[...document.querySelectorAll('.xterm-rows>div')].some(el=>el.textContent.trim()==='FJORD_OK'))
   console.log('PASS interactive terminal')
- }finally{await app.close();await rm(root,{recursive:true,force:true})}
+  await page.waitForFunction(()=>JSON.parse(window.preferences.read()['fjord.prefs']||'{}').restore)
+  await app.close()
+  app=await launch()
+  const again=await app.firstWindow()
+  await again.waitForSelector('#scroll',{timeout:8000})
+  console.log('PASS desktop session restore')
+ }finally{await app.close();await rm(profile,{recursive:true,force:true,maxRetries:4});await rm(root,{recursive:true,force:true})}
 }
 run().catch(err=>{console.error(err);process.exitCode=1})

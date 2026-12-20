@@ -6,3 +6,7 @@ contextBridge.exposeInMainWorld('nativeTerminal',{
  close:id=>ipcRenderer.send('shell-close',id),
  listen:callback=>ipcRenderer.on('shell-event',(_,id,text,exit)=>callback(id,text,exit))
 })
+contextBridge.exposeInMainWorld('preferences',{
+ read:()=>ipcRenderer.sendSync('preferences-read'),
+ save:values=>ipcRenderer.send('preferences-save',values)
+})

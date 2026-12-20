@@ -5,6 +5,12 @@ module.exports=function patch(source,index,lines,reverse){
  const part=hunks[index]
  if(!part||!Number.isInteger(index))throw Error('변경 범위를 다시 선택하세요.')
  if(!lines)return header+part
+ if(/^new file /m.test(header)&&!reverse&&Array.isArray(lines)){
+  if(/\\ No newline/.test(source))throw Error('줄 끝을 확인하세요.')
+  const chosen=part.slice(0,-1).split('\n').slice(1).filter((v,i)=>lines.includes(i)&&v.startsWith('+'))
+  if(!chosen.length)throw Error('추가할 줄을 선택하세요.')
+  return header.replace(/^index .*\n/m,'')+'@@ -0,0 +1,'+chosen.length+' @@\n'+chosen.join('\n')+'\n'
+ }
  if(!Array.isArray(lines)||!lines.length||/\\ No newline|^old mode |^new file |^deleted file /m.test(source))
   throw Error('이 파일은 묶음 단위로 적용하세요.')
  const [range,...body]=part.slice(0,-1).split('\n')

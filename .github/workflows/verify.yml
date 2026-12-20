@@ -32,3 +32,32 @@ jobs:
         with:
           name: Fjord-screens
           path: shots
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install install-electron
+      - name: Build native application directory
+        run: npx --no-install electron-builder --dir --publish never --config.electronDist=node_modules/electron/dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Open packaged app and verify terminal and restart
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) export FJORD_BINARY="$PWD/dist/linux-unpacked/fjord-git" ;;
+            macOS) export FJORD_BINARY="$(find "$PWD/dist" -path '*/Fjord.app/Contents/MacOS/Fjord' | head -1)" ;;
+            Windows) export FJORD_BINARY="$(cygpath -w "$PWD/dist/win-unpacked/Fjord.exe")" ;;
+          esac
+          test -n "$FJORD_BINARY"
+          npm run test:desktop

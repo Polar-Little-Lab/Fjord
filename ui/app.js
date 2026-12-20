@@ -167,7 +167,7 @@ async function show(op,data,title){
  let i=0,line=-1
  center.innerHTML='<div class="bar">'+btn('back','X')+'<span class="ell">'+esc(title)+'</span>'+grow+(['compare','diff'].includes(op)?btn('prevChange','ChevronDown','이전')+btn('nextChange','ChevronDown','다음')+btn('findDiff','Search')+btn('annotateDiff','FileCode2','강조')+btn('split','PanelRight','좌우 비교'):'')+btn('copyText','Copy')+'</div><pre>'+source.split('\n').map(l=>{
   if(l.startsWith('@@ '))line=-1;else line++
-  if(l.startsWith('@@ ')&&op==='diff'&&!data.id&&!data.untracked)return '<span class="hunk">'+esc(l)+grow+btn('hunk',data.cached?'Minus':'Plus',data.cached?'묶음 해제':'묶음 추가',i++)+'</span>'
+  if(l.startsWith('@@ ')&&op==='diff'&&!data.id)return '<span class="hunk">'+esc(l)+grow+btn('hunk',data.cached?'Minus':'Plus',data.cached?'묶음 해제':'묶음 추가',i++)+'</span>'
   const box=i&&/^[+-]/.test(l)?'<input type="checkbox" data-part="'+(i-1)+'" value="'+line+'" title="선택한 줄만 적용">':''
   return '<span class="line '+(l.startsWith('+')?'add':l.startsWith('-')?'del':l.startsWith('@@ ')?'changeAnchor':'')+'">'+box+esc(l)+'</span>'
  }).join('')+'</pre>'
@@ -377,9 +377,21 @@ async function rebasePlan(id){
  if(s.root!==root)return
  dialog.onclose=null;dialog.innerHTML='<h3>대화형 리베이스</h3><p class="dim">오래된 커밋부터 적용합니다. 행을 끌어 순서를 바꾸세요.</p><div id="steps"></div><br><div class="flex">'+btn('cancel',null,'취소')+grow+'<button class="primary" id="rewriteNow">이력 다시 쓰기</button></div>'
  function draw(){
-  $('#steps').innerHTML=plan.map((c,i)=>'<div draggable="true" class="flex pad" data-index="'+i+'"><span class="dim">⠿</span><select>'+['pick','squash','fixup','drop'].map(action=>'<option '+(c.action===action?'selected':'')+'>'+action+'</option>').join('')+'</select><span class="sha">'+c.id.slice(0,7)+'</span><span class="ell">'+esc(c.title)+'</span></div>').join('')
+  $('#steps').innerHTML=plan.map((c,i)=>'<div draggable="true" class="flex pad" data-index="'+i+'"><span class="dim">⠿</span><select>'+['pick','reword','squash','fixup','drop'].map(action=>'<option '+(c.action===action?'selected':'')+'>'+action+'</option>').join('')+'</select><span class="sha">'+c.id.slice(0,7)+'</span><span class="ell">'+esc(c.title)+'</span></div>').join('')
   $$('#steps>div').forEach((b,i)=>{
-   b.querySelector('select').onchange=e=>plan[i].action=e.target.value
+   b.querySelector('select').onchange=e=>{
+    plan[i].action=e.target.value
+    const old=b.querySelector('input')
+    if(old)old.remove()
+    if(e.target.value==='reword'){
+     const field=document.createElement('input');field.value=plan[i].message=plan[i].title
+     field.oninput=()=>plan[i].message=field.value;b.append(field);field.focus()
+    }
+   }
+   if(plan[i].action==='reword'){
+    const field=document.createElement('input');field.value=plan[i].message
+    field.oninput=()=>plan[i].message=field.value;b.append(field)
+   }
    b.ondragstart=e=>e.dataTransfer.setData('text/plain',String(i))
    b.ondragover=e=>e.preventDefault()
    b.ondrop=e=>{e.preventDefault();const j=Number(e.dataTransfer.getData('text/plain'));if(plan[j]){plan.splice(i,0,plan.splice(j,1)[0]);draw()}}

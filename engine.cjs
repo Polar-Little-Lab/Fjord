@@ -53,7 +53,7 @@ async function state(root,limit=400){
 }
 async function run(root,d){
  const {op,name:n,value:v,id,mode}=d,g=(...args)=>git(root,args)
- const diff=async()=>d.untracked?git(root,['diff','--no-index','--','/dev/null',file(n)],'',[0,1]):g('diff','--no-ext-diff','--no-textconv','--no-color',...(d.cached?['--cached']:[]),'--',file(n))
+ const diff=async()=>d.untracked?git(root,['diff','--no-index','--no-color','--no-ext-diff','--no-textconv','--','/dev/null',file(n)],'',[0,1]):g('diff','--no-ext-diff','--no-textconv','--no-color',...(d.cached?['--cached']:[]),'--',file(n))
  switch(op){
  case 'plan':
  case 'rewrite':{
@@ -70,16 +70,18 @@ async function run(root,d){
   const ids=new Set(commits.map(c=>c.id))
   check(d.plan.length===ids.size)
   const plan=d.plan.map(c=>{
-   check(ids.delete(c.id)&&['pick','drop','squash','fixup'].includes(c.action))
-   return {id:c.id,action:c.action}
+   check(ids.delete(c.id)&&['pick','reword','drop','squash','fixup'].includes(c.action))
+   if(c.action==='reword')check(c.message?.trim(),'새 메시지를 입력하세요.')
+   return {id:c.id,action:c.action,...(c.action==='reword'?{message:c.message}:{})}
   })
-  check(plan.find(c=>c.action!=='drop')?.action==='pick','첫 번째로 남길 커밋은 유지해야 합니다.')
+  check(['pick','reword'].includes(plan.find(c=>c.action!=='drop')?.action),'첫 번째로 남길 커밋은 유지해야 합니다.')
+  check(!plan.some(c=>c.action==='reword')||!plan.some(c=>['squash','fixup'].includes(c.action)),'메시지 수정과 합치기는 따로 실행하세요.')
   const head=commits.at(-1).id
   check(head===d.head,'HEAD가 변경됐습니다.')
   await g('update-ref','refs/fjord/backups/'+Date.now(),head)
   const quote=str=>"'"+str.replaceAll('\\','/').replaceAll("'","'\\''")+"'"
   const editor=quote(process.execPath)+' '+quote(path.join(__dirname.replace(/app\.asar$/,'app.asar.unpacked'),'sequence.cjs'))
-  return git(root,['-c','rebase.autosquash=false','-c','rebase.updateRefs=false','rebase','--interactive','--no-autostash',base],'',[0],{GIT_SEQUENCE_EDITOR:editor,GIT_EDITOR:'true',FJORD_SEQUENCE:JSON.stringify(plan),ELECTRON_RUN_AS_NODE:'1'})
+  return git(root,['-c','rebase.autosquash=false','-c','rebase.updateRefs=false','rebase','--interactive','--no-autostash',base],'',[0],{GIT_SEQUENCE_EDITOR:editor,GIT_EDITOR:plan.some(c=>c.action==='reword')?editor+' --message':'true',FJORD_SEQUENCE:JSON.stringify(plan),ELECTRON_RUN_AS_NODE:'1'})
  }
  case 'publish':return require('./hosting.cjs').publish(root,d)
  case 'highlight':return require('./highlight.cjs')(d)
@@ -93,7 +95,7 @@ async function run(root,d){
  case 'stage':return g('add','-A','--',d.all?'.':file(n))
  case 'unstage':return g('reset','-q','--',d.all?'.':file(n))
  case 'hunk':{
-  check(!d.untracked)
+  check(!d.untracked||!d.cached)
   const source=await diff()
   check(source===d.source,'파일이 변경됐습니다. 다시 열어 주세요.')
   const patch=require('./patch.cjs')(source,d.index,d.lines,d.cached)

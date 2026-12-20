@@ -58,3 +58,21 @@ test('flow branch lifecycle keeps source',async t=>{
  assert.equal((await state(root)).branch,'main')
  assert.equal((await state(root)).log[0].parents.length,2)
 })
+test('stage an individual line of a new file',async t=>{
+ const {cmd,g}=await setup(t)
+ const name='added.md'
+ await cmd('create',{name,value:'A\nB\nC\n'})
+ const source=await cmd('diff',{name,untracked:true})
+ await cmd('hunk',{name,source,untracked:true,index:0,lines:[1]})
+ assert.equal(await g('show',':'+name),'B\n')
+ assert.equal(await cmd('read',{name}),'A\nB\nC\n')
+})
+test('reword changes the message while preserving content',async t=>{
+ const {cmd,g}=await setup(t)
+ const id=(await g('rev-parse','HEAD')).trim()
+ await g('commit','--allow-empty','-m','old')
+ const plan=await cmd('plan',{id})
+ plan[0].action='reword';plan[0].message='새 메시지'
+ await cmd('rewrite',{id,plan,head:plan[0].id})
+ assert.equal((await g('log','-1','--format=%s')).trim(),'새 메시지')
+})
