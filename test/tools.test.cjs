@@ -307,7 +307,7 @@ test('submodule pointer updates the index without moving submodule HEAD', async 
   assert.equal((await g('rev-parse', ':module')).trim(), first)
   assert.equal(await m('rev-parse', 'HEAD'), last)
 })
-test('conflicted picks can continue to a later reword in this session', async (t) => {
+test('conflicted picks resume reword from a different Node process', async (t) => {
   const { root, g, cmd, name } = await setup(t)
   const id = (await g('rev-parse', 'HEAD')).trim()
   for (const message of ['A', 'B']) {
@@ -324,12 +324,104 @@ test('conflicted picks can continue to a later reword in this session', async (t
   assert.equal((await state(root)).progress, 'rebase')
   await fs.writeFile(path.join(root, name), 'B\n')
   await g('add', name)
+  const resume = () =>
+    require('node:util').promisify(require('node:child_process').execFile)(
+      process.execPath,
+      [
+        '-e',
+        "require('./engine.cjs').run(process.argv[1],{op:'progress',name:'rebase',mode:'continue'}).catch(e=>{console.error(e);process.exitCode=1})",
+        root,
+      ],
+      { cwd: path.resolve(__dirname, '..') },
+    )
   try {
-    await cmd('progress', { name: 'rebase', mode: 'continue' })
+    await resume()
   } catch {
     await fs.writeFile(path.join(root, name), 'A\n')
     await g('add', name)
-    await cmd('progress', { name: 'rebase', mode: 'continue' })
+    await resume()
   }
   assert.equal((await g('log', '-1', '--format=%s')).trim(), 'renamed')
+})
+test('detect encodings and stage CP949 bytes by line without transcoding paths or content', async (t) => {
+  const { root, cmd, g, name } = await setup(t)
+  const iconv = require('iconv-lite')
+  const encode = (text) => iconv.encode(text, 'cp949')
+  const write = (text) => fs.writeFile(path.join(root, name), encode(text))
+  await write('이전 내용\n둘째 줄\n')
+  await g('add', name)
+  await g('commit', '-m', 'legacy')
+  await write('변경 내용\n둘째 줄\n마지막 줄\n')
+  assert.equal((await cmd('readAuto', { name })).charset, 'cp949')
+  const diff = await cmd('diffText', { name })
+  assert.equal(diff.charset, 'cp949')
+  assert.match(diff.source, /변경 내용/)
+  await cmd('hunk', { ...diff, name, index: 0, lines: [0, 1] })
+  const stored = await git(root, ['show', ':' + name], '', [0], {}, undefined, true)
+  assert.deepEqual(stored, encode('변경 내용\n둘째 줄\n'))
+  await assert.rejects(cmd('hunk', { ...diff, name, index: 0 }))
+  const cached = await cmd('diffText', { name, cached: true })
+  await cmd('hunk', { ...cached, name, cached: true, index: 0 })
+  assert.equal(await g('diff', '--cached'), '')
+  await fs.writeFile(path.join(root, name), iconv.encode('\ufeff다른 파일', 'utf16le'))
+  assert.equal((await cmd('readAuto', { name })).charset, 'utf16le')
+})
+test('custom hooks stay within the repository, recheck folder before saving', async (t) => {
+  const { root, g, cmd } = await setup(t)
+  await g('config', 'core.hooksPath', '.githooks')
+  const { dir, custom } = await cmd('hookList')
+  assert.ok(custom)
+  const hook = { dir, name: 'pre-commit', value: '#!/bin/sh\nexit 0\n', previous: null }
+  await cmd('hookWrite', hook)
+  assert.equal(await fs.readFile(path.join(root, '.githooks', 'pre-commit'), 'utf8'), hook.value)
+  await g('config', 'core.hooksPath', '.other')
+  await assert.rejects(cmd('hookWrite', hook))
+  await g('config', 'core.hooksPath', '../unsafe')
+  await assert.rejects(cmd('hookList'))
+})
+test('repository fingerprint follows changes and ref updates', async (t) => {
+  const { root, cmd, g, name } = await setup(t)
+  const snap = (await state(root)).snapshot
+  assert.equal(await cmd('snapshot'), snap)
+  await g('branch', 'topic')
+  const second = await cmd('snapshot')
+  assert.notEqual(second, snap)
+  await fs.writeFile(path.join(root, name), 'new')
+  assert.notEqual(await cmd('snapshot'), second)
+  const head = (await g('rev-parse', 'HEAD')).trim()
+  await g('commit', '-am', 'new')
+  assert.deepEqual((await cmd('inspect', { id: (await g('rev-parse', 'HEAD')).trim() })).parents, [head])
+})
+test('large split diff follows inserted lines without dropping either side', () => {
+  const align = require('../ui/align.js')
+  const left = Array.from({ length: 400 }, (_, i) => '-item' + i)
+  const right = left.map((x) => '+' + x.slice(1))
+  right.splice(12, 0, '+inserted', '+another')
+  const pairs = align(left, right)
+  assert.equal(pairs.length, 402)
+  assert.deepEqual(pairs.slice(12, 15), [
+    [null, 12],
+    [null, 13],
+    [12, 14],
+  ])
+  assert.deepEqual(pairs.at(-1), [399, 401])
+})
+test('Windows drive mounts and WSL shares only convert on Windows', () => {
+  const local = require('../paths.cjs')
+  assert.equal(local('/mnt/c/Users/Polar Lab', 'win32'), 'C:\\Users\\Polar Lab')
+  assert.equal(local('wsl://Ubuntu/home/me/repo', 'win32'), '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo')
+  assert.equal(local('/mnt/c/test', 'linux'), '/mnt/c/test')
+})
+test('CLI profiles separate config directories and ignore inherited token overrides', () => {
+  const profile = require('../cli-profile.cjs')
+  const base = { PATH: 'bin', GH_TOKEN: 'placeholder', GITLAB_TOKEN: 'placeholder', GH_CONFIG_DIR: 'default' }
+  const id = require('node:crypto').randomUUID()
+  const env = profile(id, base)
+  assert.equal(env.GH_TOKEN, undefined)
+  assert.equal(env.GITLAB_TOKEN, undefined)
+  assert.equal(env.PATH, 'bin')
+  assert.ok(env.GH_CONFIG_DIR.endsWith(path.join(id, 'gh')))
+  assert.notEqual(env.GLAB_CONFIG_DIR, profile(require('node:crypto').randomUUID(), base).GLAB_CONFIG_DIR)
+  assert.deepEqual(profile(undefined, base), base)
+  assert.throws(() => profile('../invalid', base))
 })

@@ -148,6 +148,22 @@ Object.assign(extra, {
     persist()
     right()
   },
+  changeCharset: (name) =>
+    options(
+      '다른 인코딩으로 다시 열기',
+      ['utf8', 'cp949', 'shift_jis', 'windows1252', 'utf16le', 'utf16be'].map((c) => [
+        'encodedEdit',
+        c,
+        JSON.stringify([name, c]),
+      ]),
+    ),
+  diffCharset: () =>
+    options(
+      '비교 인코딩',
+      ['auto', 'utf8', 'cp949', 'shift_jis', 'windows1252'].map((c) => ['decodeDiff', c, c]),
+    ),
+  decodeDiff: (c) =>
+    show('diff', { ...viewer.data, charset: c === 'auto' ? undefined : c }, viewer.data.name),
   encodedEdit: (v) => {
     const [name, c] = JSON.parse(v)
     return editor(name, false, c)
@@ -172,11 +188,22 @@ Object.assign(extra, {
     viewState.expanded = []
     graph()
   },
-  expandPath: (v) => {
+  expandPath: async (v) => {
     const parents = s.log.find((c) => c.id === v)?.parents || []
     const hidden = parents.filter((id) => !viewState.visible?.has(id))
     if (!hidden.length) return toast('숨겨진 부모 커밋이 없습니다.')
     const loaded = new Map(s.log.map((c) => [c.id, c]))
+    const current = s,
+      filterState = viewState.visible
+    for (const id of hidden) {
+      if (loaded.has(id) || s.log.length >= 30000) continue
+      const parent = await api('inspect', { id }).catch(() => null)
+      if (s !== current || viewState.visible !== filterState) return
+      if (parent && !s.log.some((c) => c.id === id)) {
+        s.log.push(parent)
+        loaded.set(id, parent)
+      }
+    }
     const ids = hidden.filter((id) => loaded.has(id))
     if (ids.length === 1 && hidden.length === 1) return revealParents(ids)
     const choices = ids.map((id) => [
@@ -216,10 +243,10 @@ Object.assign(extra, {
       ),
     ),
   hooks: async () => {
-    const { hooks, active, history } = await api('hookList')
-    options('저장소 훅', [
+    const { hooks, active, history, dir } = await api('hookList')
+    options('저장소 훅 · ' + dir, [
       ['hookHistory', '실행 기록 · ' + history.length],
-      ...hooks.map((h) => ['editHook', (active.includes(h) ? '●  ' : '＋  ') + h, h]),
+      ...hooks.map((h) => ['editHook', (active.includes(h) ? '●  ' : '＋  ') + h, JSON.stringify([h, dir])]),
     ])
   },
   hookHistory: async () =>
@@ -231,8 +258,9 @@ Object.assign(extra, {
         )
         .join('\n') || '커밋·원격 작업에서 실행한 훅이 없습니다.',
     ),
-  editHook: async (name) => {
-    const previous = await api('hookRead', { name })
+  editHook: async (v) => {
+    const [name, dir] = JSON.parse(v)
+    const previous = await api('hookRead', { name, dir })
     modal(
       name,
       '<p>저장하면 Git이 실행할 수 있는 로컬 스크립트가 됩니다. 이 저장소의 다른 워크트리에도 적용됩니다.</p><textarea class="codeEdit" spellcheck="false"></textarea><button id="writeHook" class="primary">저장 및 활성화</button>',
@@ -243,7 +271,7 @@ Object.assign(extra, {
       const value = $('.codeEdit').value
       if (!confirm(name + ' 스크립트를 실행 가능하게 저장할까요?')) return
       dialog.close()
-      change('hookWrite', { name, value, previous }).catch((e) => toast(e.message))
+      change('hookWrite', { name, dir, value, previous }).catch((e) => toast(e.message))
     }
   },
   predictMany: async () => {
@@ -396,6 +424,12 @@ Object.assign(extra, {
   },
   accountCenter: () =>
     options('계정 · 로컬 CLI 인증', [
+      [
+        'chooseCLI',
+        'CLI 설정 · ' +
+          ((pref.cliProfiles || []).find((p) => p.id === pref.cliByRepo?.[s?.root])?.label ||
+            '시스템 기본값'),
+      ],
       ['accountInfo', 'GitHub 계정 확인', 'github'],
       ['accountInfo', 'GitLab 계정 확인', 'gitlab'],
       ['orgs', 'GitHub 조직 목록'],
@@ -405,6 +439,32 @@ Object.assign(extra, {
       ['authTerminal', 'GitHub 로그아웃', 'gh auth logout --hostname github.com'],
       ['authTerminal', 'GitLab 로그아웃', 'glab auth logout'],
     ]),
+  chooseCLI: () => {
+    if (!s) return toast('저장소를 먼저 여세요.')
+    options('이 저장소의 GitHub · GitLab CLI 설정', [
+      ['bindCLI', '시스템 기본값', ''],
+      ['addCLI', '새 프로필 만들기'],
+      ...(pref.cliProfiles || []).map((p) => ['bindCLI', p.label, p.id]),
+    ])
+  },
+  addCLI: () =>
+    ask('CLI 프로필 만들기', [['label', '표시 이름']], ({ label }) => {
+      label = label.trim()
+      if (!label || (pref.cliProfiles || []).some((p) => p.label === label))
+        return toast('다른 이름을 입력하세요.')
+      const id = crypto.randomUUID()
+      ;(pref.cliProfiles ??= []).push({ label, id })
+      extra.bindCLI(id)
+    }),
+  bindCLI: (id) => {
+    if (!s || (id && !pref.cliProfiles?.some((p) => p.id === id))) return
+    pref.cliByRepo ??= {}
+    if (id) pref.cliByRepo[s.root] = id
+    else delete pref.cliByRepo[s.root]
+    persist()
+    extra.accountCenter()
+    toast('CLI 설정 변경 완료 · 로그인 후 활성 계정을 확인하세요. Git 인증은 별도입니다.')
+  },
   orgs: async () =>
     simple('GitHub 조직', (await api('organizations')).join('\n') || '공개된 조직이 없습니다.'),
   accountInfo: async (provider) => {
@@ -423,10 +483,12 @@ Object.assign(extra, {
     )
       return
     if (
-      !confirm('새 터미널에서 다음 명령을 실행할까요? CLI 로그인 상태는 다른 저장소에도 적용됩니다.\n' + cmd)
+      !confirm(
+        '로그인 터미널에서 다음 명령을 실행할까요? 같은 CLI 설정을 사용하는 저장소에 적용됩니다.\n' + cmd,
+      )
     )
       return
-    const id = await newTerm()
+    const id = await newTerm(true)
     if (id) nativeTerminal.input(id, cmd + '\r')
   },
   checkUpdate: async () => {
@@ -454,3 +516,137 @@ Object.assign(extra, {
     )
   },
 })
+
+Object.assign(extra, {
+  toggleWatch: () => {
+    pref.noWatch = !pref.noWatch
+    persist()
+    settings()
+  },
+  authorFilter: () => {
+    const counts = new Map()
+    for (const { author } of s.log) counts.set(author, (counts.get(author) || 0) + 1)
+    options('작성자 · 불러온 이력', [
+      ['pickAuthor', '전체 작성자', ''],
+      ...[...counts].sort((a, b) => b[1] - a[1]).map(([a, n]) => ['pickAuthor', a + ' · ' + n, a]),
+    ])
+  },
+  pickAuthor: (author) => {
+    viewState.author = author
+    viewState.expanded = []
+    graph()
+  },
+})
+// Keep a viewed diff and unsaved inputs stable when another Git client is active.
+let checking = false
+async function checkWorkspace() {
+  if (checking || pref.noWatch || !s?.snapshot || waiting || document.hidden) return
+  const current = s,
+    ticket = serial
+  const idle = () =>
+    current === s &&
+    ticket === serial &&
+    !waiting &&
+    !dialog.open &&
+    menu.hidden &&
+    !viewer &&
+    !selected &&
+    !marked.size &&
+    !$('#amend')?.checked &&
+    !document.activeElement?.matches('input,textarea,select,[contenteditable]')
+  checking = true
+  try {
+    const revision = await api('snapshot')
+    if (current !== s || ticket !== serial || revision === s.snapshot) return
+    const button = $('nav [data-a=refresh]')
+    if (!idle()) {
+      button?.classList.add('pendingRefresh')
+      if (button) button.title = '외부 변경이 있습니다. 새로 고침'
+      return
+    }
+    const result = await api('state', { limit })
+    if (!idle()) return
+    const pos = ['#scroll', 'aside'].map((k) => $(k)?.scrollTop || 0)
+    s = result
+    render()
+    ;['#scroll', 'aside'].forEach((k, i) => {
+      $(k).scrollTop = pos[i]
+    })
+  } catch {
+    // A removed or temporarily locked repository may become available again.
+  } finally {
+    checking = false
+  }
+}
+window.addEventListener('focus', checkWorkspace)
+setInterval(checkWorkspace, 6000)
+
+let branchTimer
+$('aside').addEventListener('pointerover', (e) => {
+  const button = e.target.closest('[data-a=ref]')
+  if (!button || button.contains(e.relatedTarget)) return
+  clearTimeout(branchTimer)
+  branchTimer = setTimeout(() => {
+    if (!button.isConnected || viewer || !s) return
+    const ref = s.refs.find((r) => r.type + '/' + r.name === button.dataset.v)
+    if (!ref) return
+    const ancestry = new Set([ref.id])
+    for (const c of s.log) if (ancestry.has(c.id)) for (const parent of c.parents) ancestry.add(parent)
+    const rows = $$('#scroll [data-a=commitRow]')
+    if (rows.some((b) => ancestry.has(b.dataset.v)))
+      for (const b of rows) b.classList.toggle('unrelated', !ancestry.has(b.dataset.v))
+  }, 130)
+})
+$('aside').addEventListener('pointerout', (e) => {
+  const button = e.target.closest('[data-a=ref]')
+  if (!button || button.contains(e.relatedTarget)) return
+  clearTimeout(branchTimer)
+  for (const b of $$('#scroll .unrelated')) b.classList.remove('unrelated')
+})
+
+extra.openCommitLink = async (id) => {
+  const current = s
+  if (!s.log.some((c) => c.id === id)) {
+    const commit = await api('inspect', { id })
+    if (s !== current) return
+    s.log.push(commit)
+  }
+  viewState = { hidden: [], solo: '' }
+  query = ''
+  graph()
+  return act('commitRow', id)
+}
+function stageDivider() {
+  const grip = $('#stageGrip')
+  const [upper, lower] = $$('article>.group')
+  const fit = (value) => {
+    const pct = Math.round(Math.max(15, Math.min(85, value)))
+    upper.style.flex = pct + ' 1 0'
+    lower.style.flex = 100 - pct + ' 1 0'
+    grip.setAttribute('aria-valuenow', pct)
+    return pct
+  }
+  const save = (value) => {
+    pref.stageRatio = fit(value)
+    persist()
+  }
+  fit(pref.stageRatio || 50)
+  grip.ondblclick = () => save(50)
+  grip.onkeydown = (e) => {
+    if (!['ArrowUp', 'ArrowDown', 'Home'].includes(e.key)) return
+    e.preventDefault()
+    e.stopPropagation()
+    save(e.key === 'Home' ? 50 : (pref.stageRatio || 50) + (e.key === 'ArrowUp' ? -5 : 5))
+  }
+  grip.onpointerdown = (e) => {
+    if (e.button !== 0) return
+    const top = upper.getBoundingClientRect().top
+    const height = lower.getBoundingClientRect().bottom - top
+    grip.setPointerCapture(e.pointerId)
+    grip.onpointermove = (ev) => fit((100 * (ev.clientY - top)) / height)
+    grip.onlostpointercapture = () => {
+      grip.onpointermove = null
+      save(+grip.getAttribute('aria-valuenow'))
+    }
+  }
+}

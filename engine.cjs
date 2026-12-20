@@ -2,8 +2,8 @@
 const { spawn } = require('node:child_process')
 const fs = require('node:fs/promises'),
   path = require('node:path')
-const rewrites = new Map()
-function git(cwd, args, input = '', ok = [0], env = {}, job) {
+const reword = require('./reword.cjs')
+function git(cwd, args, input = '', ok = [0], env = {}, job, rawOutput = false) {
   return new Promise((resolve, reject) => {
     const p = spawn('git', ['--no-pager', '--literal-pathspecs', ...args], {
       cwd,
@@ -61,7 +61,7 @@ function git(cwd, args, input = '', ok = [0], env = {}, job) {
       if (job?.cancelled) return reject(Error('작업을 중단했습니다. 로컬 및 원격 상태를 확인하세요.'))
       if (!ok.includes(code) || len > 32 * 1024 * 1024)
         return reject(Error(msg || 'Git 작업이 시간 또는 출력 한도를 초과했습니다.'))
-      resolve(Buffer.concat(out).toString())
+      resolve(rawOutput ? Buffer.concat(out) : Buffer.concat(out).toString())
     })
   })
 }
@@ -87,19 +87,28 @@ function file(s) {
 }
 const list = (s) => s.trimEnd().split('\n').filter(Boolean)
 const split = (s) => s.split('\0').filter(Boolean)
+function readRefs(g) {
+  return g(
+    'for-each-ref',
+    '--format=%(refname)%00%(objectname)%00%(*objectname)',
+    'refs/heads',
+    'refs/remotes',
+    'refs/tags',
+  )
+}
+function readChanges(g) {
+  return g('status', '--porcelain=v1', '--no-renames', '-z', '-uall')
+}
+function fingerprint(...parts) {
+  return require('node:crypto').createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+}
 async function state(root, limit = 400) {
   const g = (...args) => git(root, args)
   const head = (await git(root, ['rev-parse', '-q', '--verify', 'HEAD'], '', [0, 1])).trim()
   const [branch, refs, raw, log, stash, trees, remotes, upstream, modules, undo, dir] = await Promise.all([
     git(root, ['symbolic-ref', '-q', '--short', 'HEAD'], '', [0, 1]),
-    g(
-      'for-each-ref',
-      '--format=%(refname)%00%(objectname)%00%(*objectname)',
-      'refs/heads',
-      'refs/remotes',
-      'refs/tags',
-    ),
-    g('status', '--porcelain=v1', '--no-renames', '-z', '-uall'),
+    readRefs(g),
+    readChanges(g),
     g(
       'log',
       '--all',
@@ -132,6 +141,8 @@ async function state(root, limit = 400) {
   }
   return {
     root,
+    snapshot: fingerprint(refs, raw, trees),
+    history: require('./undo.cjs').availability(root),
     name: path.basename(root),
     head,
     branch: branch.trim() || head.slice(0, 8),
@@ -170,24 +181,23 @@ async function run(root, d, job) {
     require('./operations.cjs').trace(root, args[0], (env) => git(root, args, '', [0], env, job))
   const { op, name: n, value: v, id, mode } = d,
     g = (...args) => git(root, args)
-  const diff = async () =>
-    d.untracked
-      ? git(
-          root,
-          ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', '--', '/dev/null', file(n)],
-          '',
-          [0, 1],
-        )
-      : g(
-          'diff',
-          '--no-ext-diff',
-          '--no-textconv',
-          '--no-color',
-          ...(d.cached ? ['--cached'] : []),
-          '--',
-          file(n),
-        )
+  const diff = async () => {
+    const args = [
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      ...(d.untracked ? ['--no-index', '--', '/dev/null'] : [...(d.cached ? ['--cached'] : []), '--']),
+      file(n),
+    ]
+    const bytes = await git(root, args, '', d.untracked ? [0, 1] : [0], {}, undefined, true)
+    return require('./codec.cjs').diffText(bytes, d.charset)
+  }
   switch (op) {
+    case 'snapshot':
+      return fingerprint(
+        ...(await Promise.all([readRefs(g), readChanges(g), g('worktree', 'list', '--porcelain', '-z')])),
+      )
     case 'plan':
     case 'rewrite': {
       const base = hash(id)
@@ -220,40 +230,23 @@ async function run(root, d, job) {
       const head = commits.at(-1).id
       check(head === d.head, 'HEAD가 변경됐습니다.')
       await g('update-ref', 'refs/fjord/backups/' + Date.now(), head)
-      const quote = (str) => "'" + str.replaceAll('\\', '/').replaceAll("'", "'\\''") + "'"
-      const editor =
-        quote(process.execPath) +
-        ' ' +
-        quote(path.join(__dirname.replace(/app\.asar$/, 'app.asar.unpacked'), 'sequence.cjs'))
-      const env = {
-        GIT_SEQUENCE_EDITOR: editor,
-        GIT_EDITOR: plan.some((c) => c.action === 'reword') ? editor + ' --message' : 'true',
-        FJORD_SEQUENCE: JSON.stringify(plan),
-        ELECTRON_RUN_AS_NODE: '1',
-      }
-      rewrites.delete(root)
-      try {
-        return await git(
-          root,
-          [
-            '-c',
-            'rebase.autosquash=false',
-            '-c',
-            'rebase.updateRefs=false',
-            'rebase',
-            '--interactive',
-            '--no-autostash',
-            base,
-          ],
-          '',
-          [0],
-          env,
-        )
-      } catch (e) {
-        if ((await g('rev-parse', '--verify', 'ORIG_HEAD').catch(() => '')).trim() === head)
-          rewrites.set(root, { env, head })
-        throw e
-      }
+      const env = { ...reword.environment(plan), FJORD_ORIGINAL_HEAD: head }
+      return await git(
+        root,
+        [
+          '-c',
+          'rebase.autosquash=false',
+          '-c',
+          'rebase.updateRefs=false',
+          'rebase',
+          '--interactive',
+          '--no-autostash',
+          base,
+        ],
+        '',
+        [0],
+        env,
+      )
     }
     case 'account':
     case 'stacks':
@@ -286,10 +279,12 @@ async function run(root, d, job) {
           ),
         ).filter((v, i, a) => a.indexOf(v) === i),
       }
+    case 'diffText':
+      return diff()
     case 'diff':
       return id
         ? g('show', '--first-parent', '--no-ext-diff', '--no-textconv', '--format=', hash(id), '--', file(n))
-        : diff()
+        : (await diff()).source
     case 'compare':
       return g('diff', '--no-ext-diff', '--no-textconv', hash(id), ...(v ? [hash(v)] : []), '--')
     case 'blame':
@@ -304,12 +299,16 @@ async function run(root, d, job) {
       return require('./undo.cjs').indexChange(root, g, () => g('reset', '-q', '--', d.all ? '.' : file(n)))
     case 'hunk': {
       check(!d.untracked || !d.cached)
-      const source = await diff()
+      const { source, charset } = await diff()
       check(source === d.source, '파일이 변경됐습니다. 다시 열어 주세요.')
       const patch = require('./patch.cjs')(source, d.index, d.lines, d.cached)
 
       return require('./undo.cjs').indexChange(root, g, () =>
-        git(root, ['apply', '--cached', ...(d.cached ? ['--reverse'] : []), '-'], patch),
+        git(
+          root,
+          ['apply', '--cached', ...(d.cached ? ['--reverse'] : []), '-'],
+          require('./codec.cjs').encodePatch(patch, charset),
+        ),
       )
     }
     case 'undo':
@@ -369,18 +368,9 @@ async function run(root, d, job) {
       return g('add', '--', n)
     case 'progress':
       check(['merge', 'rebase', 'cherry-pick', 'revert'].includes(n) && ['continue', 'abort'].includes(mode))
-      if (n === 'rebase' && rewrites.has(root)) {
-        const { env, head } = rewrites.get(root)
-        const original = path.resolve(
-          root,
-          (await g('rev-parse', '--git-path', 'rebase-merge/orig-head')).trim(),
-        )
-        if (mode === 'continue' && (await fs.readFile(original, 'utf8').catch(() => '')).trim() === head) {
-          const result = await git(root, ['rebase', '--continue'], '', [0], env)
-          rewrites.delete(root)
-          return result
-        }
-        rewrites.delete(root)
+      if (n === 'rebase' && mode === 'continue') {
+        const env = await reword.resume(root, g)
+        if (env) return git(root, ['rebase', '--continue'], '', [0], env)
       }
       return g('-c', 'core.editor=true', n, '--' + mode)
     case 'fetch':

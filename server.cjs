@@ -71,6 +71,7 @@ function start(pick) {
       }
       if (d.op === 'pick' && pick) return json({ result: await pick() })
       if (['open', 'clone', 'init'].includes(d.op)) {
+        if (d.op === 'open') d.root = require('./paths.cjs')(d.root)
         if (!path.isAbsolute(d.root)) throw Error('폴더의 절대 경로를 입력하세요.')
         if (d.op === 'clone') {
           if (!/^(https:\/\/|ssh:\/\/|git@|\/|[A-Za-z]:[\\/])/.test(d.value)) throw Error('URL을 확인하세요.')
@@ -115,7 +116,7 @@ function start(pick) {
         return json({ result })
       }
       if (!roots.has(d.root)) throw Error('저장소를 먼저 여세요.')
-      const write = !['state', 'details', 'diff', 'blame', 'history', 'compare'].includes(d.op)
+      const write = !['state', 'snapshot', 'details', 'diff', 'blame', 'history', 'compare'].includes(d.op)
       if (write && busy.has(d.root)) throw Error('진행 중인 작업을 기다려 주세요.')
       let job
       if (d.job && ['fetch', 'pull', 'push', 'pushTag', 'submodule', 'lfs'].includes(d.op)) {

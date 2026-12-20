@@ -14,7 +14,7 @@ function multiSelect(id, range) {
   $$('.row[data-a=commitRow]').forEach((b) => b.classList.toggle('marked', marked.has(b.dataset.v)))
 }
 function extendMenu(items, a, v) {
-  if (a === 'commitRow' && (query || viewState.solo || viewState.hidden.length))
+  if (a === 'commitRow' && (query || viewState.author || viewState.solo || viewState.hidden.length))
     items.unshift(['expandPath', '숨긴 부모 경로 펼치기', v])
   if (a === 'commitRow' && marked.size > 1)
     items.unshift(['cherries', '선택한 ' + marked.size + '개 Cherry-pick'])
@@ -81,6 +81,20 @@ function options(title, items) {
       .map(([a, t, v]) => btn(a, null, t, v, 'choice'))
       .join(''))
   input.oninput()
+  dialog.onkeydown = (e) => {
+    if (!$('#findOption') || e.isComposing) return
+    const choices = $$('#choices button')
+    const i = choices.indexOf(document.activeElement)
+    if (e.key === 'Enter' && e.target === input) {
+      e.preventDefault()
+      choices[0]?.click()
+    }
+    if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault()
+      const j = e.key === 'ArrowDown' ? i + 1 : i - 1
+      ;(choices[j] || input).focus()
+    }
+  }
   input.focus()
 }
 function simple(title, text) {
@@ -96,11 +110,15 @@ function download(text, name) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 2000)
 }
-async function editor(name, create = false, charset = 'utf8') {
+async function editor(name, create = false, charset = 'auto') {
   let previous = ''
   if (!create)
     try {
-      previous = await api('read', { name, charset })
+      if (charset === 'auto') {
+        const detected = await api('readAuto', { name })
+        charset = detected.charset
+        previous = detected.text
+      } else previous = await api('read', { name, charset })
     } catch (e) {
       return options(e.message, [
         ...['utf8', 'cp949', 'shift_jis', 'utf16le', 'utf16be', 'windows1252'].map((c) => [
@@ -113,10 +131,12 @@ async function editor(name, create = false, charset = 'utf8') {
     }
   modal(
     name,
-    '<textarea class="codeEdit" spellcheck="false"></textarea><button class="primary" id="saveEdit">저장</button>',
+    (create ? '' : btn('changeCharset', 'FileCode2', '인코딩 · ' + charset, name)) +
+      '<textarea class="codeEdit" spellcheck="false"></textarea><button class="primary" id="saveEdit">저장</button>',
     true,
   )
   $('.codeEdit').value = previous
+  if (!create) $('.codeEdit').oninput = () => ($('[data-a=changeCharset]').disabled = true)
   $('#saveEdit').onclick = () => {
     const value = $('.codeEdit').value.replace(/\n/g, previous.includes('\r\n') ? '\r\n' : '\n')
     dialog.close()
@@ -212,13 +232,15 @@ function settings() {
     ['theme', '테마 · ' + (pref.light ? '밝게' : '어둡게')],
     ['zoom', '화면 배율'],
     ['density', '그래프 행 간격'],
+    ['toggleWatch', '외부 변경 감지 · ' + (pref.noWatch ? '꺼짐' : '켜짐')],
     ['fetchInterval', '자동 Fetch 주기 · ' + (pref.fetch || 0) + '분'],
     ['restoreTabs', '시작 시 탭 복원 · ' + (pref.restore ? '켜짐' : '꺼짐')],
     ['left', '좌측 패널 토글'],
     ['right', '우측 패널 토글'],
     ['compact', '그래프 열 간소화'],
     ['integrations', '외부 서비스 연동'],
-    ['profiles', '프로필 관리'],
+    ['profiles', '작성자 프로필 관리'],
+    ['chooseCLI', '저장소별 GitHub · GitLab CLI 설정'],
     ['shellOptions', '터미널 셸 선택'],
     ['version', 'Fjord 버전 정보'],
     ['shortcuts', '추가 단축키 설정'],
@@ -601,6 +623,7 @@ function onDraw() {
   savePref('tabs', tabs)
   $$('[data-a=open],[data-a=ref]').forEach((b) => {
     b.draggable = true
+    if (b.dataset.a === 'open') b.title = b.dataset.v
     if (b.dataset.a === 'open' && pref.aliases[b.dataset.v])
       b.querySelector('span').textContent = pref.aliases[b.dataset.v]
   })
@@ -1062,6 +1085,7 @@ function translateWorkspace() {
       ? english[original]
       : original
           .replace(/^변경 파일 (· )?(\d+)$/, 'Unstaged $2')
+          .replace(/^커밋 · (\d+)개 파일$/, 'Commit · $1 files')
           .replace(/^스테이징됨 · (\d+)$/, 'Staged $1')
           .replace(/^\/\/ WIP\s+(\d+)개 변경$/, '// WIP   $1 changes')
     if (value !== original) node.nodeValue = node.nodeValue.replace(original, value)

@@ -63,7 +63,7 @@ jobs:
           test -n "$FJORD_BINARY"
           npm run test:desktop
   candidate:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[RC1]'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[RC2]'))
     needs: [test, desktop, packages]
     strategy:
       fail-fast: false
@@ -96,7 +96,7 @@ jobs:
         run: |
           files=(dist/Fjord-*.${{ matrix.ext }})
           test "${#files[@]}" -eq 1
-          dest="dist/Fjord-0.3.0-rc.1-${{ matrix.platform }}-x64.${{ matrix.ext }}"
+          dest="dist/Fjord-0.3.0-rc.2-${{ matrix.platform }}-x64.${{ matrix.ext }}"
           if [[ "${files[0]}" != "$dest" ]]; then mv "${files[0]}" "$dest"; fi
       - name: Sign with Developer ID
         if: runner.os == 'macOS'
@@ -113,7 +113,7 @@ jobs:
         run: bash scripts/notary.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: rc1-${{ matrix.platform }}-${{ matrix.arch }}
+          name: rc2-${{ matrix.platform }}-${{ matrix.arch }}
           path: dist/Fjord-*.${{ matrix.ext }}
           if-no-files-found: error
   publish:
@@ -127,7 +127,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: rc1-*
+          pattern: rc2-*
           path: artifacts
           merge-multiple: true
       - name: Publish verified prerelease
@@ -135,7 +135,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.3.0-rc.1
+          tag=v0.3.0-rc.2
           test "v$(node -p 'require("./package.json").version')" = "$tag"
           test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
           cd artifacts
@@ -144,6 +144,6 @@ jobs:
           done
           test "$(find . -type f | wc -l)" = 4
           sha256sum Fjord-* > SHA256SUMS.txt
-          gh release create "$tag" Fjord-* SHA256SUMS.txt --draft --prerelease --target "$GITHUB_SHA" --title 'Fjord 0.3.0 RC1' --notes-file ../RC1.md
+          gh release create "$tag" Fjord-* SHA256SUMS.txt --draft --prerelease --target "$GITHUB_SHA" --title 'Fjord 0.3.0 RC2' --notes-file ../RC2.md
           gh release edit "$tag" --draft=false --prerelease --latest=false
           gh release view "$tag" --json url,isDraft,isPrerelease,assets

@@ -23,7 +23,7 @@ function drawTermTabs() {
   current?.fit.fit()
   current?.term.focus()
 }
-async function newTerm() {
+async function newTerm(auth = false) {
   const root = s.root,
     title = s.name
   if (!window.nativeTerminal)
@@ -39,7 +39,13 @@ async function newTerm() {
   fit.fit()
   let id
   try {
-    id = await nativeTerminal.open(root, term.cols, term.rows, pref.shell || 'default')
+    id = await nativeTerminal.open(
+      root,
+      term.cols,
+      term.rows,
+      pref.shell || 'default',
+      auth === true ? pref.cliByRepo?.[root] : undefined,
+    )
   } finally {
     if (!id) {
       el.remove()

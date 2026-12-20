@@ -20,7 +20,7 @@ async function hosting(cwd, d) {
       timeout: 30000,
       windowsHide: true,
       maxBuffer: 4e6,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+      env: { ...require('./cli-profile.cjs')(d.profile), GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
     })
     return [JSON.parse(stdout)].flat().map((r) => ({
       id: r.number ?? r.iid,
@@ -65,7 +65,7 @@ module.exports.publish = async function (cwd, d) {
       cwd,
       timeout: 45000,
       windowsHide: true,
-      env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
+      env: { ...require('./cli-profile.cjs')(d.profile), GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' },
     })
     return stdout || '게시 요청 완료'
   } catch {

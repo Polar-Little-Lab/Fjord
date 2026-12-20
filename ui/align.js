@@ -2,11 +2,46 @@
 function alignChanges(left, right) {
   const n = left.length,
     m = right.length
-  if (!n || !m || n * m > 16000)
-    return Array.from({ length: Math.max(n, m) }, (_, i) => [i < n ? i : null, i < m ? i : null])
+  if (!n || !m) return Array.from({ length: Math.max(n, m) }, (_, i) => [i < n ? i : null, i < m ? i : null])
   const tokens = (line) => new Set(line.slice(1, 401).match(/[\p{L}\d_]+|[^\s]/gu) || [])
   const a = left.map(tokens),
     b = right.map(tokens)
+  if (n * m > 16000) {
+    // A bounded lookahead keeps large replacements aligned after local insertions.
+    const result = []
+    const score = (i, j) => {
+      if (i >= n || j >= m) return 0
+      let common = 0
+      for (const x of a[i]) if (b[j].has(x)) common++
+      return (2 * common) / Math.max(1, a[i].size + b[j].size)
+    }
+    let i = 0,
+      j = 0
+    while (i < n && j < m) {
+      let step = 0,
+        best = score(i, j)
+      for (let k = 1; k <= 12 && best < 0.98; k++) {
+        const l = score(i + k, j) - k * 0.025,
+          r = score(i, j + k) - k * 0.025
+        if (Math.max(l, r) > Math.max(best + 0.09, 0.53)) {
+          step = l > r ? k : -k
+          best = Math.max(l, r)
+        }
+      }
+      while (step > 0) {
+        result.push([i++, null])
+        step--
+      }
+      while (step < 0) {
+        result.push([null, j++])
+        step++
+      }
+      result.push([i++, j++])
+    }
+    while (i < n) result.push([i++, null])
+    while (j < m) result.push([null, j++])
+    return result
+  }
   const cost = Array.from({ length: n + 1 }, () => new Float64Array(m + 1))
   for (let i = 0; i <= n; i++) cost[i][0] = i
   for (let j = 0; j <= m; j++) cost[0][j] = j

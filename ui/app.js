@@ -36,6 +36,13 @@ const labels = {
   columnMenu: '그래프 열 설정',
   workspaces: '워크스페이스',
   cancel: '닫기',
+  authorFilter: '작성자 필터',
+  pickTab: '열린 탭 목록',
+  commitPush: '커밋 후 Push',
+  fileList: '파일 목록',
+  fileTree: '파일 트리',
+  columnMenu: '그래프 열 설정',
+  close: '탭 닫기',
 }
 const colors = ['#77aeed', '#c795f0', '#eda75c', '#64c3ce', '#ed8999', '#bdb0ff']
 const btn = (a, k, t = '', v = '', cls = '') =>
@@ -84,7 +91,12 @@ async function api(op, data = {}) {
   const response = await fetch('/api', {
     method: 'POST',
     headers: { 'X-Key': $('meta[name=token]').content, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ root: s?.root, ...data, op }),
+    body: JSON.stringify({
+      root: s?.root,
+      ...data,
+      op,
+      profile: typeof pref === 'undefined' ? undefined : pref.cliByRepo?.[s?.root],
+    }),
   })
   const { error, result } = await response.json()
   if (error) throw Error(error)
@@ -121,14 +133,20 @@ function form(title, fields, submit = '확인') {
   dialog.returnValue = ''
   dialog.showModal()
   return new Promise((resolve) => {
-    dialog.querySelector('form').onsubmit = (e) => {
+    const currentForm = dialog.querySelector('form')
+    currentForm.onsubmit = (e) => {
       e.preventDefault()
+      const values = Object.fromEntries(new FormData(currentForm))
+      dialog.onclose = null
       dialog.close('yes')
+      resolve(values)
     }
-    dialog.onclose = () =>
-      resolve(
-        dialog.returnValue === 'yes' ? Object.fromEntries(new FormData(dialog.querySelector('form'))) : null,
-      )
+    // A close event from the menu that launched this form can arrive after showModal.
+    dialog.onclose = () => {
+      if (dialog.open || !currentForm.isConnected) return
+      dialog.onclose = null
+      resolve(null)
+    }
   })
 }
 async function openRoot(op = 'open', root) {
@@ -221,7 +239,7 @@ function render() {
       .join('') +
     btn('new', 'Plus') +
     grow +
-    btn('settings', 'Settings')
+    (s ? btn('pickTab', 'ChevronDown') : btn('settings', 'Settings'))
   if (typeof onDraw === 'function') onDraw()
   if (!s) {
     center.innerHTML =
@@ -271,6 +289,12 @@ function render() {
     btn('palette', 'Command') +
     btn('search', 'Search') +
     btn('settings', 'Settings')
+  if (s.history)
+    for (const action of ['undo', 'redo']) {
+      const b = $('nav [data-a=' + action + ']')
+      b.disabled = !s.history[action]
+      b.title += ' · ' + s.history[action]
+    }
   $('footer').innerHTML =
     btn('left', 'PanelLeft') +
     icon('GitBranch', 13) +
@@ -388,9 +412,20 @@ function graph() {
     esc(query) +
     '">' +
     (viewState.expanded?.length ? btn('collapsePaths', 'Minus', '접기') : '') +
+    btn('authorFilter', 'User', viewState.author || '', '', viewState.author ? 'hot' : '') +
     btn('allSearch', 'History', '전체 이력') +
     btn('columnMenu', 'SlidersHorizontal') +
     '</div><div id="scroll"></div>'
+  $('#search').onpaste = (e) => {
+    const link = e.clipboardData
+      .getData('text')
+      .trim()
+      .match(/^fjord:\/\/commit\/([a-f0-9]{40}|[a-f0-9]{64})$/)
+    if (link) {
+      e.preventDefault()
+      go('openCommitLink', link[1])
+    }
+  }
   $('#search').oninput = (e) => {
     viewState.expanded = []
     query = e.target.value
@@ -423,13 +458,14 @@ function rows() {
     if (allowed.has(c.id)) c.parents.forEach((id) => allowed.add(id))
     if (excluded.has(c.id)) c.parents.forEach((id) => excluded.add(id))
     if ((solo && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
+    if (viewState.author && c.author !== viewState.author) continue
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
   if (viewState.expanded) for (const id of viewState.expanded) all.add(id)
   viewState.visible = all
   const stride = typeof pref === 'undefined' ? 28 : pref.density || 28
   box.style.setProperty('--stride', stride + 'px')
-  const visible = q || solo || hidden.size ? projected(s.log, all) : s.log
+  const visible = q || solo || hidden.size || viewState.author ? projected(s.log, all) : s.log
   const lanes = layout(visible),
     width = Math.max(70, ...lanes.map((l) => l.width * 17 + 20))
   const matches = visible.map((c, j) => [c, j])
@@ -623,6 +659,7 @@ function right() {
     if (typeof organizeFiles === 'function') organizeFiles()
     return
   }
+  const stagedCount = s.changes.filter((f) => ![' ', '?'].includes(f.x) && !f.conflict).length
   const group = (cached) => {
     const files = s.changes.filter((f) =>
       cached ? ![' ', '?'].includes(f.x) && !f.conflict : f.y !== ' ' || f.conflict,
@@ -675,6 +712,7 @@ function right() {
       : '') +
     (typeof fileControls === 'function' ? fileControls() : '') +
     group(false) +
+    '<div id="stageGrip" role="separator" tabindex="0" aria-label="스테이징 패널 높이" aria-orientation="horizontal"></div>' +
     group(true) +
     '<div class="editor"><input id="message" aria-label="커밋 요약" placeholder="요약" value="' +
     esc((draft[s.root] || '').split('\n')[0]) +
@@ -685,12 +723,25 @@ function right() {
     btn('coauthor', 'User', '공동 작성자') +
     '</div>' +
     '<div class="flex">' +
-    btn('commit', 'GitCommitHorizontal', '커밋', '', 'primary') +
+    btn('commit', 'GitCommitHorizontal', '커밋 · ' + stagedCount + '개 파일', '', 'primary') +
     btn('commitPush', 'ArrowUpFromLine') +
     '</div>' +
     '</div>'
   if (typeof organizeFiles === 'function') organizeFiles()
-  $('#description').oninput = $('#message').oninput = () => (draft[s.root] = commitText())
+  if (typeof stageDivider === 'function') stageDivider()
+  const updateCommit = () => {
+    const disabled =
+      !$('#message').value.trim() ||
+      (!stagedCount && !$('#amend').checked) ||
+      s.changes.some((f) => f.conflict)
+    for (const b of $$('.editor [data-a=commit], .editor [data-a=commitPush]')) b.disabled = disabled
+  }
+  $('#amend').onchange = updateCommit
+  $('#description').oninput = $('#message').oninput = () => {
+    draft[s.root] = commitText()
+    updateCommit()
+  }
+  updateCommit()
 }
 async function choose(id) {
   const ticket = ++serial
@@ -714,7 +765,10 @@ async function choose(id) {
 }
 async function show(op, data, title) {
   const ticket = ++serial,
-    source = await api(op, data)
+    editable = op === 'diff' && !data.id,
+    result = await api(editable ? 'diffText' : op, data),
+    source = editable ? result.source : result
+  if (editable) data.charset = result.charset
   if (ticket !== serial) return
   if (op === 'diff' && /^Binary files .* differ$/m.test(source))
     return binaryView(data.name, data.id ? 'past' : data.cached ? 'cached' : 'working')
@@ -728,6 +782,7 @@ async function show(op, data, title) {
     esc(title) +
     '</span>' +
     grow +
+    (editable ? btn('diffCharset', null, data.charset.toUpperCase()) : '') +
     (['compare', 'diff'].includes(op)
       ? btn('prevChange', 'ChevronDown', '이전') +
         btn('nextChange', 'ChevronDown', '다음') +
@@ -790,6 +845,7 @@ function context(a, v, x, y) {
   if (a === 'commitRow')
     items = [
       ['copy', 'SHA 복사', v],
+      ['copy', 'Fjord 커밋 링크 복사', 'fjord://commit/' + v],
       ['branch', '여기서 브랜치 생성', v],
       ['tag', '태그 생성', v],
       ['annotate', '주석 태그 생성', v],
@@ -1002,7 +1058,8 @@ async function act(a, v = '', x, y) {
       if (!s.log.some((c) => c.id === v)) s.log.push(await api('inspect', { id: v }))
       graph()
     }
-    if (query) {
+    if (query || viewState.author) {
+      viewState.author = ''
       query = ''
       graph()
     }
@@ -1097,6 +1154,8 @@ async function act(a, v = '', x, y) {
         draft[s.root] = commitText()
       },
     )
+  if ((a === 'commit' || a === 'commitPush') && $('.editor [data-a=commit]')?.disabled)
+    return toast('스테이징한 파일과 커밋 메시지를 확인하세요.')
   if (a === 'commitPush') {
     if (!confirm('커밋하고 원격에 Push할까요?')) return
     await change('commit', { value: commitText(), amend: $('#amend').checked })

@@ -52,12 +52,41 @@ async function operations(root, d, { g, git, file, hash, check, ref, regular, ba
     case 'hookList':
     case 'hookRead':
     case 'hookWrite': {
-      const dir = path.resolve(root, (await g('rev-parse', '--git-common-dir')).trimEnd(), 'hooks')
+      const standard = path.resolve(root, (await g('rev-parse', '--git-common-dir')).trimEnd(), 'hooks')
       const active = path.resolve(root, (await g('rev-parse', '--git-path', 'hooks')).trimEnd())
-      check(active === dir, '사용자 지정 hooksPath는 외부 편집기로 관리하세요. ' + active)
+      const dir = active
+      const custom = dir !== standard
+      const local = path.relative(root, dir)
+      if (custom) {
+        check(
+          local &&
+            !path.isAbsolute(local) &&
+            !local.startsWith('..') &&
+            !local.split(path.sep).some((p) => p.toLowerCase() === '.git'),
+          '저장소 외부의 훅 경로는 외부 편집기로 관리하세요. ' + dir,
+        )
+        let parent = root
+        for (const part of local.split(path.sep)) {
+          parent = path.join(parent, part)
+          const info = await fs.lstat(parent).catch((e) => {
+            if (e.code !== 'ENOENT') throw e
+          })
+          check(
+            !info || (info.isDirectory() && !info.isSymbolicLink()),
+            '링크된 훅 폴더는 편집할 수 없습니다.',
+          )
+        }
+      }
       if (d.op === 'hookList')
-        return { hooks, active: await fs.readdir(dir).catch(() => []), history: activity.get(root) || [] }
+        return {
+          hooks,
+          dir,
+          custom,
+          active: await fs.readdir(dir).catch(() => []),
+          history: activity.get(root) || [],
+        }
       check(hooks.includes(name))
+      if (custom || d.dir) check(d.dir === dir, '훅 경로가 변경됐습니다. 다시 열어 주세요.')
       await fs.mkdir(dir, { recursive: true })
       check(!(await fs.lstat(dir)).isSymbolicLink(), '링크된 훅 폴더는 편집할 수 없습니다.')
       const target = await regular(dir, name, true)

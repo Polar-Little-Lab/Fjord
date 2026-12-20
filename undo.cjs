@@ -91,6 +91,10 @@ async function move(root, g, redo) {
   }
 }
 module.exports = {
+  availability(root) {
+    const h = histories.get(root)
+    return { undo: h?.undo.length || 0, redo: h?.redo.length || 0 }
+  },
   move,
   indexChange: (root, g, apply) => track(root, g, true, apply),
   commitChange: (root, g, apply) => track(root, g, false, apply),

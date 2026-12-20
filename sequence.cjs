@@ -27,4 +27,12 @@ const result = plan.map(({ id, action }) => {
   todo.splice(index, 1)
   return action + ' ' + id
 })
+const messages = plan.filter((c) => c.action === 'reword')
+if (messages.length) {
+  const saved = require('node:path').join(require('node:path').dirname(file), 'fjord-messages.json')
+  fs.writeFileSync(saved, JSON.stringify({ head: process.env.FJORD_ORIGINAL_HEAD, plan: messages }), {
+    flag: 'wx',
+    mode: 0o600,
+  })
+}
 fs.writeFileSync(file, result.join('\n') + '\n')

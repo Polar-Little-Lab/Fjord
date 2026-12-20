@@ -431,3 +431,103 @@ article .group .flex:not(:hover) > button:not(.file):focus-visible {
 #scroll .row svg circle {
   vector-effect: non-scaling-stroke;
 }
+
+/* Keep graph hierarchy legible in narrow layouts and with long author names. */
+#scroll .row.unrelated {
+  opacity: 0.32;
+}
+#scroll .row:not(.cols) {
+  transition: opacity 110ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  #scroll .row:not(.cols) {
+    transition: none;
+  }
+}
+[data-a='authorFilter'] {
+  max-width: 120px;
+}
+[data-a='authorFilter'].hot {
+  background: var(--sel);
+}
+nav .tool:disabled,
+.editor button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+nav .pendingRefresh {
+  color: #ffb75e;
+  background: var(--sel);
+}
+#scroll .row .refs .pill {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 7px;
+}
+#scroll .row .author {
+  gap: 6px;
+}
+#scroll .row .avatar {
+  height: 19px;
+  width: 19px;
+  border-radius: 50%;
+}
+article .group .flex > .file > span:first-child {
+  border-radius: 2px;
+  font-size: 11px;
+  height: 15px;
+  line-height: 15px;
+}
+article .group .file .mod {
+  color: #ffcf84;
+  background: #80582366;
+}
+article .group .file .del {
+  color: #ffa1a8;
+  background: #963c4666;
+}
+body.light article .group .file .mod {
+  color: #794100;
+  background: #fbe4bb;
+}
+body.light article .group .file .del {
+  color: #99262e;
+  background: #ffdde1;
+}
+.editor .primary {
+  font-weight: 600;
+}
+@media (max-width: 1100px) {
+  #center > .bar {
+    padding-inline: 6px;
+    gap: 3px;
+  }
+  #center > .bar [data-a='authorFilter'] {
+    max-width: 68px;
+  }
+  #center > .bar [data-a='allSearch'] span {
+    display: none;
+  }
+}
+#stageGrip {
+  height: 5px;
+  flex: none;
+  cursor: row-resize;
+  touch-action: none;
+  background: var(--line);
+  border-block: 2px solid var(--panel);
+}
+#stageGrip:hover,
+#stageGrip:focus-visible {
+  background: var(--hot);
+  border-color: var(--sel);
+}
+#choices button:focus-visible {
+  background: var(--sel);
+}
+#tabs .tab [data-a='open'] {
+  max-width: 210px;
+}
+#tabs .tab:not(:hover):not(.current) [data-a='close']:not(:focus-visible) {
+  opacity: 0.45;
+}

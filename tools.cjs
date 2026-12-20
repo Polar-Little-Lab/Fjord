@@ -141,6 +141,11 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
       return git(root, ['config', '--local', '--unset-all', 'core.sshCommand'], '', [0, 5])
     case 'files':
       return split(await g('ls-files', '--cached', '--others', '--exclude-standard', '-z'))
+    case 'readAuto': {
+      const bytes = await fs.readFile(await regular(root, file(n)))
+      const charset = require('./codec.cjs').detect(bytes)
+      return { charset, text: await textFile(root, n, charset) }
+    }
     case 'read':
       return textFile(root, file(n), d.charset)
     case 'binary':
@@ -342,7 +347,7 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
         title: (await g('show', '-s', '--format=%s', id)).trimEnd(),
         author: (await g('show', '-s', '--format=%an', id)).trimEnd(),
         time: +(await g('show', '-s', '--format=%at', id)),
-        parents: [],
+        parents: (await g('show', '-s', '--format=%P', id)).trim().split(' ').filter(Boolean),
       }
     default:
       throw Error('지원하지 않는 작업입니다.')
