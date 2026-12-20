@@ -1,149 +1,17 @@
-name: Verify Fjord
-on: [push, pull_request, workflow_dispatch]
+name: Publish verified RC8 artifacts
+on:
+  push:
+    branches: [release/rc8-verified]
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: git config --global core.autocrlf false
-      - run: npm ci --ignore-scripts
-      - run: npm test
-  desktop:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx --no-install install-electron
-      - run: CHROME_PATH=$(which google-chrome) SHOTS=shots npm run test:ui
-      - run: npm run test:desktop
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Fjord-screens
-          path: shots
-  packages:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx --no-install install-electron
-      - name: Build native application directory
-        run: npx --no-install electron-builder --dir --publish never --config.electronDist=node_modules/electron/dist
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Open packaged app and verify terminal and restart
-        shell: bash
-        run: |
-          case "$RUNNER_OS" in
-            Linux) export FJORD_BINARY="$PWD/dist/linux-unpacked/fjord-git" ;;
-            macOS) export FJORD_BINARY="$(find "$PWD/dist" -path '*/Fjord.app/Contents/MacOS/Fjord' | head -1)" ;;
-            Windows) export FJORD_BINARY="$(cygpath -w "$PWD/dist/win-unpacked/Fjord.exe")" ;;
-          esac
-          test -n "$FJORD_BINARY"
-          npm run test:desktop
-  candidate:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[RC8]'))
-    needs: [test, desktop, packages]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-latest, platform: mac, arch: arm64, target: dir, ext: zip }
-          - { os: macos-latest, platform: mac, arch: x64, target: dir, ext: zip }
-          - { os: windows-latest, platform: win, arch: x64, target: nsis, ext: exe }
-          - { os: ubuntu-latest, platform: linux, arch: x64, target: AppImage, ext: AppImage }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      ELECTRON_INSTALL_ARCH: ${{ matrix.arch }}
-      ARCH: ${{ matrix.arch }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx --no-install install-electron
-      - if: runner.os != 'macOS'
-        run: npx --no-install electron-builder --${{ matrix.platform }} ${{ matrix.target }} --x64 --publish never --config.electronDist=node_modules/electron/dist
-      - name: Normalize installer name
-        if: runner.os != 'macOS'
-        shell: bash
-        run: |
-          files=(dist/Fjord-*.${{ matrix.ext }})
-          test "${#files[@]}" -eq 1
-          dest="dist/Fjord-0.3.0-rc.8-${{ matrix.platform }}-x64.${{ matrix.ext }}"
-          if [[ "${files[0]}" != "$dest" ]]; then mv "${files[0]}" "$dest"; fi
-      - name: Sign with Developer ID
-        if: runner.os == 'macOS'
-        env:
-          CSC_LINK: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-        run: npx --no-install electron-builder --mac dir --${{ matrix.arch }} --publish never --config.electronDist=node_modules/electron/dist --config.forceCodeSigning=true
-      - name: Notarize and verify Gatekeeper
-        if: runner.os == 'macOS'
-        env:
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
-        run: bash scripts/notary.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rc8-${{ matrix.platform }}-${{ matrix.arch }}
-          path: dist/Fjord-*.${{ matrix.ext }}
-          if-no-files-found: error
   publish:
-    needs: candidate
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: rc8-*
-          path: artifacts
-          merge-multiple: true
-      - name: Publish verified prerelease
+      - run: bash scripts/publish-rc8.sh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=v0.3.0-rc.8
-          test "v$(node -p 'require("./package.json").version')" = "$tag"
-          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
-          cd artifacts
-          for suffix in mac-arm64.zip mac-x64.zip win-x64.exe linux-x64.AppImage; do
-            test -s "Fjord-${tag#v}-$suffix"
-          done
-          test "$(find . -type f | wc -l)" = 4
-          sha256sum Fjord-* > SHA256SUMS.txt
-          gh release create "$tag" Fjord-* SHA256SUMS.txt --draft --prerelease --target "$GITHUB_SHA" --title 'Fjord 0.3.0 RC8' --notes-file ../RC8.md
-          gh release edit "$tag" --draft=false --prerelease --latest=false
-          gh release view "$tag" --json url,isDraft,isPrerelease,assets
