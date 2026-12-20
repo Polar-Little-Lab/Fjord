@@ -30,6 +30,9 @@ async function run() {
     console.log('PASS Electron opened repository')
     await page.locator('[data-a=settings]').first().click()
     await page.locator('[data-a=restoreTabs]').click()
+    await page.waitForSelector('dialog [data-a=restoreTabs][aria-checked=true]')
+    await page.keyboard.press('Escape')
+    await page.locator('dialog').waitFor({ state: 'hidden' })
     await app.evaluate(({ dialog }) => {
       dialog.showMessageBox = async () => ({ response: 1 })
     })
