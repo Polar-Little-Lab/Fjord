@@ -126,21 +126,31 @@ async function workspaceStamp(root, refs, raw, trees) {
 async function state(root, limit = 400) {
   const g = (...args) => git(root, args)
   const head = (await git(root, ['rev-parse', '-q', '--verify', 'HEAD'], '', [0, 1])).trim()
+  const stashes = g('stash', 'list', '--format=%gd%x00%gs%x00%H')
   const [branch, refs, raw, log, stash, trees, remotes, upstream, modules, undo, dir, shallow] =
     await Promise.all([
       git(root, ['symbolic-ref', '-q', '--short', 'HEAD'], '', [0, 1]),
       readRefs(g),
       readChanges(g),
-      g(
-        'log',
-        '--exclude=refs/fjord/backups/*',
-        '--all',
-        ...(head ? ['HEAD'] : []),
-        '--topo-order',
-        '--max-count=' + Math.min(30000, Number(limit) || 400),
-        '--format=%H%x00%P%x00%an%x00%at%x00%s',
+      stashes.then((entries) =>
+        git(
+          root,
+          [
+            'log',
+            '--stdin',
+            '--exclude=refs/fjord/backups/*',
+            '--all',
+            ...(head ? ['HEAD'] : []),
+            '--topo-order',
+            '--max-count=' + Math.min(30000, Number(limit) || 400),
+            '--format=%H%x00%P%x00%an%x00%at%x00%s',
+          ],
+          list(entries)
+            .map((line) => hash(line.split('\0')[2]) + '\n')
+            .join(''),
+        ),
       ),
-      g('stash', 'list', '--format=%gd%x00%gs'),
+      stashes,
       g('worktree', 'list', '--porcelain', '-z'),
       g('remote'),
       g('status', '-sb', '-uno', '--porcelain=v1'),
@@ -297,6 +307,7 @@ async function run(root, d, job) {
     case 'account':
     case 'stacks':
     case 'changeBase':
+    case 'releaseNotes':
     case 'updates':
     case 'organizations':
       return require('./integrations.cjs').execute(root, d)
@@ -551,6 +562,11 @@ async function run(root, d, job) {
       return g('stash', 'push', '-u', ...(v ? ['-m', v] : []), ...(n ? ['--', file(n)] : []))
     case 'stored':
       check(['apply', 'pop', 'drop', 'show'].includes(mode) && /^stash@\{\d+\}$/.test(n))
+      if (d.expected)
+        check(
+          (await g('rev-parse', '--verify', n)).trim() === hash(d.expected),
+          '스태시 순서가 변경됐습니다. 새로 고침 후 다시 선택하세요.',
+        )
       return g('stash', mode, ...(mode === 'show' ? ['-p'] : []), n)
     case 'tree':
       check(['add', 'lock', 'unlock', 'remove'].includes(mode))

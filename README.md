@@ -1,10 +1,17 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC6](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.6)입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC6](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.6)이며 main은 **0.3.1-dev.7**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
+
+## RC6 이후 개발판
+
+- [단축키 표](docs/keyboard-reference.png)에서 동작 이름이나 키 조합으로 검색하세요. Ctrl/⌘ + /로 열고 Ctrl/⌘ + F로 검색창으로 돌아갑니다. 사용자 지정에서 Alt/Option + Shift + 영문 키를 추가하거나 해제할 수 있습니다.
+- [릴리스 목록](docs/release-history.png)에서 버전을 누르면 [변경 내역과 설치 안내](docs/release-detail.png)가 펼쳐집니다. 한 번 더 누르면 접힙니다. 목록의 채널 필터는 업데이트 알림 설정을 바꾸지 않습니다. 화면 예시는 테스트 응답으로 촬영했습니다.
+- [여러 브랜치 단독 표시](docs/multi-solo.png)는 선택한 이력을 함께 보여줍니다. 왼쪽 로컬·원격·태그·스태시 제목에서 우클릭 또는 Shift + F10으로 섹션 전체를 조작하세요. 참조 필터는 origin:main과 origin/main을 지원합니다.
+- PR 스택에 자동으로 재현되는 두 부모 병합이 포함돼도 재배치할 수 있습니다. Git의 merge-tree --write-tree가 필요합니다. 원래 병합과 자동 병합의 내용이 다르거나 부모 구조가 바뀌면 작업 브랜치를 이동하지 않습니다.
 
 ## RC6 변경 사항
 

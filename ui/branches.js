@@ -3,11 +3,14 @@ function refHint(r) {
   return r.name + (r.type === 'tags' ? ' · 커밋 보기' : ' · 클릭하여 커밋 보기 · 더블클릭 또는 Enter로 전환')
 }
 function updateBranchTools() {
+  const hiddenKeys = new Set(viewState.hidden),
+    soloKeys = new Set(viewState.solo)
   for (const row of $$('aside .refEntry')) {
     const key = row.dataset.key,
-      hidden = viewState.hidden.includes(key),
-      solo = viewState.solo === key
+      hidden = hiddenKeys.has(key),
+      solo = soloKeys.has(key)
     row.classList.toggle('mutedRef', hidden)
+    row.classList.toggle('outsideSolo', !!viewState.solo.length && !solo)
     for (const [action, value, title] of [
       ['hideRef', hidden, hidden ? '다시 표시' : '그래프에서 숨기기'],
       ['solo', solo, solo ? '단독 표시 해제' : '단독 표시'],
@@ -95,7 +98,7 @@ async function activateRef(key) {
   }
   if (s?.root !== current.root) return
   query = filter = ''
-  viewState = { hidden: [], solo: '' }
+  viewState = { hidden: [], solo: [] }
   marked.clear()
   currentFile = null
   render()
@@ -130,7 +133,7 @@ Object.assign(extra, {
   remoteSwitch: (name) => activateRef('remotes/' + name),
   clearGraphFilters: () => {
     query = ''
-    viewState = { hidden: [], solo: '' }
+    viewState = { hidden: [], solo: [] }
     graph()
     $('#search')?.focus()
   },
@@ -178,3 +181,56 @@ document.addEventListener('auxclick', (e) => {
     close.click()
   }
 })
+
+function refKeys(type, remote) {
+  return graphRefs()
+    .filter((r) => r.type === type && (!remote || r.name.startsWith(remote + '/')))
+    .map((r) => type + '/' + (type === 'stash' ? r.id : r.name))
+}
+function refGroupMenu(type, remote = '') {
+  const keys = refKeys(type, remote)
+  const hidden = new Set(viewState.hidden),
+    solo = new Set(viewState.solo)
+  if (!keys.length) return []
+  const title =
+    remote || { heads: '로컬 브랜치', remotes: '원격 브랜치', tags: '태그', stash: '스태시' }[type]
+  const actions = [
+    ['hide', '모두 숨기기'],
+    ['show', '모두 표시'],
+    ['solo', '단독 표시에 추가'],
+    ['remove', '단독 표시에서 제외'],
+  ]
+  return actions
+    .filter(([a]) =>
+      keys.some(
+        (k) =>
+          ({
+            hide: !hidden.has(k),
+            show: hidden.has(k) || (viewState.solo.length && !solo.has(k)),
+            solo: !solo.has(k),
+            remove: solo.has(k),
+          })[a],
+      ),
+    )
+    .map(([action, label]) => ['refGroup', title + ' ' + label, JSON.stringify([action, type, remote])])
+}
+function applyRefGroup(action, keys) {
+  const hidden = new Set(viewState.hidden),
+    solo = new Set(viewState.solo)
+  const focused = solo.size > 0
+  for (const key of keys) {
+    if (action === 'hide') {
+      hidden.add(key)
+      solo.delete(key)
+    }
+    if (action === 'remove') solo.delete(key)
+    if (action === 'show' || action === 'solo') {
+      hidden.delete(key)
+      if (action === 'solo' || focused) solo.add(key)
+    }
+  }
+  viewState.hidden = [...hidden]
+  viewState.solo = [...solo]
+  viewState.expanded = []
+  graph()
+}

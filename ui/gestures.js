@@ -217,6 +217,19 @@ document.addEventListener(
   (e) => {
     if (dialog.open || waiting) return
     menuOrigin = e.target.closest('button')
+    const header = e.target.closest('aside summary')
+    if (header) {
+      const type = { 로컬: 'heads', 원격: 'remotes', 태그: 'tags', 스태시: 'stash' }[
+        header.parentElement.dataset.key
+      ]
+      const items = type && refGroupMenu(type)
+      if (items?.length) {
+        consume(e)
+        menuOrigin = header
+        popup(items, e.clientX, e.clientY)
+      }
+      return
+    }
     const tab = e.target.closest('#tabs .tab')?.querySelector('[data-a=open]')
     if (tab) {
       consume(e)
@@ -396,7 +409,7 @@ document.addEventListener(
     if ((k === 'f10' && e.shiftKey) || k === 'contextmenu') {
       const b =
         f ||
-        e.target.closest('[data-a=ref],#tabs .tab button,#scroll .row') ||
+        e.target.closest('aside summary,[data-a=ref],#tabs .tab button,#scroll .row') ||
         $('#scroll .row.marked') ||
         $('#scroll .row.selected')
       if (!b) return

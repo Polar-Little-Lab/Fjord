@@ -350,31 +350,7 @@ function stacked(prs) {
   return results
 }
 Object.assign(extra, {
-  shortcuts: () =>
-    options('추가 단축키 · Alt / Option + Shift', [
-      ['clearBindings', '추가 단축키 초기화'],
-      ...Object.entries(bindingNames).map(([a, t]) => [
-        'bind',
-        t + '   ' + (pref.bindings?.[a]?.slice(3) || ''),
-        a,
-      ]),
-    ]),
-  bind: (a) =>
-    ask(bindingNames[a], [['key', '영문 키 한 글자 · Alt / Option + Shift와 함께 사용']], ({ key }) => {
-      if (!/^[a-z]$/i.test(key)) throw Error('영문 한 글자를 입력하세요.')
-      const code = 'Key' + key.toUpperCase()
-      pref.bindings ??= {}
-      if (Object.entries(pref.bindings).some(([b, c]) => c === code && a !== b))
-        throw Error('다른 동작에 지정된 키입니다.')
-      pref.bindings[a] = code
-      persist()
-      extra.shortcuts()
-    }),
-  clearBindings: () => {
-    pref.bindings = {}
-    persist()
-    extra.shortcuts()
-  },
+  shortcuts: () => shortcutSheet(true),
   inspectPR: (v) => hostingView('reviews', v, 'github'),
   setBase: (v) => {
     const [number, base, head] = JSON.parse(v)
@@ -621,7 +597,7 @@ extra.openCommitLink = async (id) => {
     if (s !== current) return
     s.log.push(commit)
   }
-  viewState = { hidden: [], solo: '' }
+  viewState = { hidden: [], solo: [] }
   query = ''
   graph()
   return act('commitRow', id)

@@ -127,6 +127,49 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
     await g('check-ref-format', 'refs/heads/' + ref(name))
     heads.push(hash((await g('rev-parse', '--verify', 'refs/heads/' + name)).trim()))
   }
+  // Number nodes by walking ordered parents from the tip. This compares the
+  // entire topology (including shared parents) independent of rewritten IDs.
+  async function topology(base, tip, verifyTrees) {
+    const graph = new Map()
+    for (const line of (await g('log', '--format=%H %T %P', base + '..' + tip)).trim().split('\n')) {
+      const [id, tree, ...parents] = line.trim().split(' ')
+      graph.set(id, { tree, parents })
+    }
+    const order = new Map([
+      [base, 0],
+      [tip, 1],
+    ])
+    const edges = []
+    for (const id of order.keys()) {
+      if (id === base) continue
+      const node = graph.get(id)
+      check(
+        node && node.parents.length > 0 && node.parents.length <= 2,
+        '스택 밖에서 분기한 이력이나 부모가 셋 이상인 병합은 지원하지 않습니다.',
+      )
+      const { parents, tree } = node
+      if (verifyTrees && parents.length === 2) {
+        let result
+        try {
+          result = (await g('merge-tree', '--write-tree', ...parents)).trim()
+        } catch {}
+        check(
+          result === tree,
+          '병합 ' +
+            id.slice(0, 8) +
+            '을 자동으로 재현할 수 없습니다. 수동 해결 내용이 사라지지 않도록 중단했습니다.',
+        )
+      }
+      edges.push(
+        parents.map((p) => {
+          if (!order.has(p)) order.set(p, order.size)
+          return order.get(p)
+        }),
+      )
+    }
+    return JSON.stringify(edges)
+  }
+  const shapes = new Map()
   const rows = []
   for (let i = 1; i < heads.length; i++) {
     const name = d.chain[i],
@@ -136,13 +179,11 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
     check(forks.length === 1, '공통 조상이 여러 개인 브랜치입니다.')
     const fork = hash(forks[0])
     const range = fork + '..' + old
-    check(
-      !(await g('rev-list', '--merges', '-1', range)).trim(),
-      name + '에 병합 커밋이 있어 자동 재배치를 중단했습니다.',
-    )
+    const merges = Number((await g('rev-list', '--merges', '--count', range)).trim())
+    if (merges) shapes.set(name, await topology(fork, old, true))
     const count = Number((await g('rev-list', '--count', range)).trim())
     check(count > 0, name + '에 독립된 커밋이 없습니다.')
-    rows.push({ name, old, parent, fork, count })
+    rows.push({ name, old, parent, fork, count, merges })
   }
   const plan = { base: d.chain[0], tip: heads[0], rows }
   if (d.op === 'stackPlan') return plan
@@ -176,7 +217,7 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
               '-c',
               'rerere.enabled=false',
               'rebase',
-              '--no-rebase-merges',
+              r.merges ? '--rebase-merges=no-rebase-cousins' : '--no-rebase-merges',
               '--no-fork-point',
               '--reapply-cherry-picks',
               '--empty=keep',
@@ -197,6 +238,11 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
           Number((await g('rev-list', '--count', target + '..' + r.next)).trim()) === r.count,
           '커밋 수가 달라져 중단했습니다.',
         )
+        if (r.merges)
+          check(
+            (await topology(target, r.next, false)) === shapes.get(r.name),
+            '병합 구조가 달라져 기존 브랜치를 유지했습니다.',
+          )
       }
       target = r.next
     }

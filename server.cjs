@@ -45,7 +45,12 @@ function start(pick) {
           { html: 'text/html', js: 'text/javascript', css: 'text/css' }[name.split('.')[1]] +
             '; charset=utf-8',
         )
-        return res.end(content.replace('__TOKEN__', key).replace('__NATIVE__', pick ? 'yes' : 'no'))
+        return res.end(
+          content
+            .replace('__VERSION__', require('./package.json').version)
+            .replace('__TOKEN__', key)
+            .replace('__NATIVE__', pick ? 'yes' : 'no'),
+        )
       }
       if (
         req.method !== 'POST' ||
@@ -61,6 +66,13 @@ function start(pick) {
         if (raw.length > 9000000) throw Error('요청이 너무 큽니다.')
       }
       const d = JSON.parse(raw)
+      if (['updates', 'releaseNotes'].includes(d.op) && !d.root)
+        return json({
+          result: await require('./integrations.cjs').execute(require('node:os').homedir(), {
+            op: d.op,
+            value: d.value,
+          }),
+        })
       if (d.op === 'cloneStatus' || d.op === 'cancelClone') {
         const job = clones.get(d.job)
         if (job && d.op === 'cancelClone') {

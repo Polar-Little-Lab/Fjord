@@ -84,7 +84,9 @@ async function reviewStack(chain) {
             esc(chain[i]) +
             '</strong><small>' +
             r.count +
-            '개 커밋 · ' +
+            '개 커밋' +
+            (r.merges ? ' (병합 ' + r.merges + '개 유지)' : '') +
+            ' · ' +
             r.old.slice(0, 8) +
             '</small></div>',
         )

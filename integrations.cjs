@@ -21,6 +21,10 @@ function command(d) {
       if (!/^[1-9]\d*$/.test(number) || !value || /^-|\s|\0/.test(value))
         throw Error('PR 번호와 대상 브랜치를 확인하세요.')
       return ['gh', 'pr', 'edit', String(number), '--base', value]
+    case 'releaseNotes':
+      if (typeof value !== 'string' || !/^v?\d+\.\d+\.\d+(?:-(?:dev|alpha|beta|rc)\.\d+)?$/.test(value))
+        throw Error('릴리스 태그를 확인하세요.')
+      return ['gh', 'release', 'view', value, '--repo', 'Polar-Little-Lab/Fjord', '--json', 'body']
     case 'updates':
       return [
         'gh',

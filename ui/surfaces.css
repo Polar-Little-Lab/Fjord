@@ -727,3 +727,247 @@ dialog:has(.reviewStack) textarea {
   background: var(--hot);
   color: var(--panel);
 }
+
+/* Reference sheets keep the filter and footer visible while rows scroll. */
+dialog[open]:has(.reference) {
+  width: min(740px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog[open]:has(#keyRows) {
+  height: min(720px, calc(100dvh - 48px));
+}
+.reference {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  flex: auto;
+}
+.reference .refTable {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  scroll-padding-top: 40px;
+}
+.reference table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.reference :is(td, th) {
+  padding: 10px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+}
+.reference thead th {
+  position: sticky;
+  top: 0;
+  background: var(--rail);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--muted);
+  z-index: 1;
+}
+.reference tbody th {
+  vertical-align: top;
+  color: var(--hot);
+  background: color-mix(in srgb, var(--hot) 5%, var(--panel));
+  font-weight: 500;
+  white-space: nowrap;
+}
+.reference tbody tr:last-child td {
+  border-bottom: 0;
+}
+.reference tbody tr:hover td {
+  background: color-mix(in srgb, var(--hot) 7%, var(--panel));
+}
+.reference td.emptyRef {
+  text-align: center;
+  padding: 28px;
+  color: var(--muted);
+}
+.reference td button {
+  padding: 0 4px;
+  min-height: 26px;
+  color: var(--hot);
+}
+.reference td button:hover {
+  text-decoration: underline;
+}
+.reference .chord,
+.refControls,
+.refFooter,
+.appIdentity,
+.keyEdit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.reference .chord {
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.reference kbd {
+  font: 500 12px/20px system-ui;
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, var(--line));
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--fg);
+  background: var(--bar-bg);
+  white-space: nowrap;
+}
+.refControls input {
+  flex: 1;
+  min-width: 0;
+}
+.refControls select {
+  width: auto;
+  min-width: 142px;
+}
+.refControls :is(input, select) {
+  min-height: 38px;
+  margin: 0;
+  padding: 6px 12px;
+}
+.refFooter {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.refFooter button {
+  min-height: 34px;
+  padding: 6px 12px;
+}
+.refFooter > span.dim {
+  margin-right: 8px;
+  font-size: 12px;
+}
+.keyEdit {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.keyEdit input {
+  width: 54px;
+  min-height: 30px;
+  padding: 4px 8px;
+}
+.keyEdit small:not(:empty) {
+  width: 100%;
+  color: var(--hot);
+}
+.appIdentity {
+  gap: 14px;
+  padding: 4px 0 8px;
+}
+.appIdentity strong {
+  font-size: 18px;
+  margin-right: 6px;
+}
+.appIdentity .dim {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.releaseBadge {
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-block;
+  padding: 3px 8px;
+  color: var(--fg);
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.releaseBadge.activeBadge {
+  background: var(--sel);
+  color: var(--hot);
+}
+#keyRows th {
+  width: 22%;
+  padding-top: 14px;
+}
+#keyRows td:last-child {
+  width: 42%;
+}
+aside details[hidden],
+aside details > button[hidden] {
+  display: none !important;
+}
+#noRefs {
+  padding: 12px 16px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.refEntry.outsideSolo:not(:hover) > button .ell {
+  opacity: 0.58;
+}
+.refActions [data-a='solo'][aria-pressed='true'] {
+  color: #ffbd79;
+  background: #664324;
+}
+body.light .refActions [data-a='solo'][aria-pressed='true'] {
+  background: #ffe4bc;
+  color: #8a4000;
+}
+#releaseRows td {
+  padding-block: 7px;
+}
+.readNotes[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.reference #releaseRows .noteDetail > td {
+  background: var(--rail);
+  padding: 16px 20px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.noteDetail h4 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+}
+.noteDetail h4:first-child {
+  margin-top: 0;
+}
+.noteDetail p {
+  margin: 8px 0;
+  color: var(--fg);
+}
+.reference .noteDetail table {
+  background: var(--panel);
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.reference .noteDetail table th {
+  position: static;
+  background: var(--bar-bg);
+}
+.reference .noteDetail table td:first-child {
+  width: 30%;
+}
+.reference .noteDetail table td {
+  vertical-align: top;
+}
+.reference #releaseRows > tr > td:first-child {
+  white-space: nowrap;
+}
+.reference #releaseRows > tr.noteDetail > td {
+  white-space: normal;
+}
+#scroll .stashPill {
+  color: var(--hot);
+  cursor: pointer;
+}

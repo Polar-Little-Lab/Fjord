@@ -146,11 +146,7 @@ Object.assign(extra, {
       )
     }
   },
-  version: () =>
-    simple(
-      'Fjord · RC6',
-      '버전 0.3.0-rc.6\nGitHub Releases · Polar-Little-Lab/Fjord\n실기기 검증은 테스트용 복제본에서 먼저 사용하세요.',
-    ),
+  version: () => versionSheet(),
 })
 applyWidths()
 function commitText() {

@@ -149,7 +149,31 @@ async function test() {
     await localRef('feature/editor').hover()
     await page.click('aside [data-a=solo][data-v="heads/feature/editor"]')
     await page.waitForSelector('.searchReview')
+    await localRef('feature/history').hover()
+    await page.click('aside [data-a=solo][data-v="heads/feature/history"]')
+    assert.equal(await page.locator('aside [data-a=solo][aria-pressed=true]').count(), 2)
+    assert.equal(await page.locator('#scroll .pill[data-a=ref]').count(), 2)
+    await shot('multi-solo')
     await click('clearGraphFilters')
+    const remoteHeader = page.locator('aside details[data-key="원격"] summary')
+    await remoteHeader.click({ button: 'right' })
+    await page.waitForSelector('#menu [data-a=refGroup]')
+    await shot('remote-section')
+    await page.locator('#menu [data-a=refGroup]').filter({ hasText: '모두 숨기기' }).click()
+    await page.waitForSelector('aside .mutedRef')
+    await remoteHeader.press('Shift+F10')
+    await page.locator('#menu [data-a=refGroup]').filter({ hasText: '모두 표시' }).click()
+    assert.equal(await page.locator('aside .mutedRef').count(), 0)
+    await remoteHeader.click()
+    await page.keyboard.press('Control+Alt+f')
+    await page.keyboard.type('origin:mai')
+    assert.equal(await page.locator('aside [data-a=ref]:visible').count(), 1)
+    await page.fill('#filter', 'origin/missing')
+    await page.waitForSelector('#noRefs')
+    await page.keyboard.press('Escape')
+    assert.equal(await remoteHeader.evaluate((el) => el.parentNode.open), false)
+    await remoteHeader.click()
+    console.log('PASS multiple Solo, section context menu, filtered remotes and collapse restoration')
     await localRef('main').hover()
     console.log(
       'PASS single-click preview, sidebar and graph double-click, upstream tracking, picker and search',
@@ -163,9 +187,16 @@ async function test() {
         baseRefName: n === 1 ? 'develop' : 'feature/' + (n - 1),
         title: 'Review stack ' + n,
       })),
+      releaseNotes: {
+        body: (await fs.readFile(path.join(__dirname, '../RC6.md'), 'utf8')) + '\n<img src=x>',
+      },
       updates: {
-        version: '0.3.0-rc.5',
-        releases: [{ tagName: 'v0.3.0-rc.3', publishedAt: '2026-12-20', isPrerelease: true }],
+        version: '0.3.0-rc.6',
+        releases: [6, 5, 4, 3, 2, 1].map((n) => ({
+          tagName: 'v0.3.0-rc.' + n,
+          publishedAt: '2026-12-20',
+          isPrerelease: true,
+        })),
       },
       feed: [{ kind: 'status', author: 'Polar', title: 'Review changes', date: '2026-12-20', body: 'demo' }],
       plan: ['첫 번째 변경', '두 번째 변경', '세 번째 변경'].map((title, i) => ({
@@ -203,6 +234,9 @@ async function test() {
       for (const name of [
         'palette',
         'keys',
+        'shortcuts',
+        'diagnostics',
+        'version',
         'template',
         'importPatch',
         'importGroup',
@@ -269,6 +303,46 @@ async function test() {
           await page.waitForSelector('#feedWatch[aria-pressed=true]')
         }
         await checkModal('audit-' + theme + '-' + name)
+        if (name === 'keys') {
+          await page.focus('#keyScope')
+          await page.keyboard.press('Control+f')
+          assert.equal(await page.evaluate(() => document.activeElement.id), 'keySearch')
+          await page.fill(
+            '#keySearch',
+            await page.evaluate(() => (isAppleKeyboard ? 'Cmd + Shift + T' : 'Ctrl + Shift + T')),
+          )
+          assert.equal(await page.locator('#keyRows tr').count(), 1)
+          await page.keyboard.press('Escape')
+          assert.ok((await page.locator('#keyRows kbd').count()) > 40)
+          await page.selectOption('#keyScope', '터미널')
+          assert.equal(await page.locator('#keyRows tr').count(), 5)
+        }
+        if (name === 'shortcuts') {
+          await page.click('[data-edit=palette]')
+          await page.fill('.keyEdit input', 'q')
+          await page.keyboard.press('Enter')
+          await page.waitForSelector('[data-edit=palette] kbd')
+          await page.click('[data-edit=search]')
+          await page.fill('.keyEdit input', 'q')
+          await page.keyboard.press('Enter')
+          await page.waitForSelector('.keyEdit [role=alert]:not(:empty)')
+          await page.keyboard.press('Escape')
+          await page.click('[data-edit=palette]')
+          await page.getByRole('button', { name: '해제', exact: true }).click()
+        }
+        if (name === 'checkUpdate') {
+          assert.equal(await page.locator('#releaseRows tr').count(), 6)
+          await page.locator('.readNotes').first().click()
+          await page.waitForSelector('.noteDetail table')
+          assert.equal(await page.locator('.noteDetail img').count(), 0)
+          await checkModal('notes-' + theme)
+          await page.locator('.readNotes').first().click()
+          assert.equal(await page.locator('.noteDetail').count(), 0)
+          await page.selectOption('#releaseChannel', 'stable')
+          await page.waitForSelector('#releaseRows .emptyRef')
+          await page.click('dialog [data-a=settingsSection]')
+          await page.waitForSelector('[data-category="5"][aria-pressed=true]')
+        }
         if (name === 'rewrite') {
           await page.locator('#steps select').first().selectOption('squash')
           assert.ok(await page.isDisabled('#rewriteNow'))
@@ -292,7 +366,7 @@ async function test() {
       document.body.classList.remove('light')
     })
     await page.setViewportSize({ width: 1480, height: 900 })
-    console.log('PASS 23 dialog flows in dark and light themes at 960x620')
+    console.log('PASS 26 dialog flows in dark and light themes at 960x620')
 
     const mockHosting = async (route) => {
       const data = route.request().postDataJSON()
@@ -796,8 +870,22 @@ async function test() {
     const oldTip = await sg('rev-parse', 'feature/3')
     await sg('switch', 'main')
     await append('advance')
+    for (const text of ['first', 'second']) {
+      await fs.writeFile(path.join(stackRepo, 'advance'), text)
+      await sg('stash', 'push', '-m', text)
+    }
     await page.evaluate((path) => openRoot('open', path), stackRepo)
     await page.route('**/api', mockDialogs)
+    await page.waitForFunction(() => document.querySelectorAll('.stashPill').length === 2)
+    await page.locator('aside details[data-key="스태시"] summary').click({ button: 'right' })
+    await page.locator('#menu [data-a=refGroup]').filter({ hasText: '모두 숨기기' }).click()
+    assert.equal(await page.locator('.stashPill').count(), 0)
+    await click('clearGraphFilters')
+    await page.locator('.stashPill').last().click()
+    await page.click('#menu [data-a=solo]')
+    assert.equal(await page.locator('.stashPill').count(), 1)
+    await click('clearGraphFilters')
+    console.log('PASS stash graph, section hide and solo')
     await page.locator('#tabs .treeHandle').dragTo(page.locator('#tabs .tab.current'))
     await page.waitForFunction(
       () => tabs.indexOf(s.root) < tabs.indexOf(tabs.find((t) => t.endsWith('Clean'))),

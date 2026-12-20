@@ -17,7 +17,7 @@ const icon = (k, size = 16) =>
   (glyphs[k] || glyphs.CircleDot) +
   '</svg>'
 let marked = new Set(),
-  viewState = { hidden: [], solo: '' }
+  viewState = { hidden: [], solo: [] }
 const labels = {
   fileTree: '트리 보기',
   fileList: '목록 보기',
@@ -173,7 +173,7 @@ async function openRoot(op = 'open', root) {
   $('#toast').hidden = true
   marked.clear()
   commitAnchor = ''
-  viewState = { hidden: [], solo: '' }
+  viewState = { hidden: [], solo: [] }
   s = r
   if (typeof followTerminal === 'function') followTerminal(s.root)
   if (typeof fileQuery !== 'undefined') fileQuery = ''
@@ -344,7 +344,13 @@ function render() {
   right()
   if (typeof onDraw === 'function') onDraw()
 }
+function graphRefs() {
+  return s.refs.concat(s.stash.map(([name, message, id]) => ({ name, id, message, type: 'stash' })))
+}
 function sidebar() {
+  const validKeys = new Set(graphRefs().map((r) => r.type + '/' + (r.type === 'stash' ? r.id : r.name)))
+  viewState.solo = viewState.solo.filter((k) => validKeys.has(k))
+  viewState.hidden = viewState.hidden.filter((k) => validKeys.has(k))
   const side = $('aside'),
     closed = $$('aside details:not([open])').map((e) => e.dataset.key)
   const group = (title, k, rows, add) =>
@@ -411,7 +417,19 @@ function sidebar() {
     group(
       '스태시',
       'Archive',
-      s.stash.map(([id, msg]) => btn('stored', 'Archive', msg, id)),
+      s.stash.map(([name, msg, id]) => {
+        const key = 'stash/' + id
+        return (
+          '<div class="refEntry" data-key="' +
+          esc(key) +
+          '">' +
+          btn('stored', 'Archive', msg, name) +
+          '<div class="refActions">' +
+          btn('solo', 'CircleDot', '', key) +
+          btn('hideRef', 'Eye', '', key) +
+          '</div></div>'
+        )
+      }),
       'stash',
     ) +
     group(
@@ -434,11 +452,55 @@ function sidebar() {
       btn('patches', 'FileText', '패치'),
       btn('reflog', 'History', 'Reflog'),
       btn('settings', 'Settings', '설정'),
-    ])
+    ]) +
+    '<p id="noRefs" hidden role="status">일치하는 항목이 없습니다.</p>'
+  const collapsed = new Set(closed)
+  let searching = false
+  $('#filter').onkeydown = (e) => {
+    if (e.isComposing) return
+    if (e.key === 'Escape' && e.target.value) {
+      e.preventDefault()
+      e.stopPropagation()
+      e.target.value = ''
+      e.target.dispatchEvent(new Event('input'))
+    } else if (['ArrowDown', 'Enter'].includes(e.key)) {
+      const first = $('aside .refEntry:not([hidden]) > button')
+      if (first) {
+        e.preventDefault()
+        e.stopPropagation()
+        first.focus()
+        if (e.key === 'Enter') first.click()
+      }
+    }
+  }
   $('#filter').oninput = (e) => {
     filter = e.target.value
-    for (const b of $$('aside details>button,aside .refEntry'))
-      b.hidden = !b.textContent.toLowerCase().includes(filter.toLowerCase())
+    const q = filter.trim().toLowerCase()
+    const remote = s.remotes.find(
+      (n) => q.startsWith(n.toLowerCase() + ':') || q.startsWith(n.toLowerCase() + '/'),
+    )
+    for (const group of $$('aside details')) {
+      if (!searching && q) {
+        if (group.open) collapsed.delete(group.dataset.key)
+        else collapsed.add(group.dataset.key)
+      }
+      let matches = 0
+      for (const b of group.querySelectorAll(':scope>button,:scope>.refEntry')) {
+        const name = b.textContent.toLowerCase()
+        b.hidden = remote
+          ? !(
+              b.dataset.key?.startsWith('remotes/' + remote + '/') &&
+              name.slice(remote.length + 1).includes(q.slice(remote.length + 1))
+            )
+          : !name.includes(q)
+        if (!b.hidden) matches++
+      }
+      group.hidden = !!q && !matches
+      if (q || searching) group.open = q ? !!matches : !collapsed.has(group.dataset.key)
+      group.querySelector('summary small').textContent = q ? matches : group.children.length - 1
+    }
+    searching = !!q
+    $('#noRefs').hidden = !q || !!$('aside details:not([hidden])')
   }
   $('#filter').dispatchEvent(new Event('input'))
 }
@@ -504,25 +566,26 @@ function rows() {
   const ancestry = new Map()
   const refs = new Map(),
     hidden = new Set(viewState.hidden),
-    solo = viewState.solo
+    solo = new Set(viewState.solo)
   const allowed = new Set(),
     excluded = new Set(),
     all = new Set()
-  for (const r of s.refs) {
-    const key = r.type + '/' + r.name
+  for (const r of graphRefs()) {
+    const key = r.type + '/' + (r.type === 'stash' ? r.id : r.name)
     if (hidden.has(key)) {
       excluded.add(r.id)
       continue
     }
-    if (!solo || key === solo) allowed.add(r.id)
+    if (solo.size && !solo.has(key)) continue
+    allowed.add(r.id)
     if (!refs.has(r.id)) refs.set(r.id, [])
     refs.get(r.id).push(r)
   }
-  if (!solo && !s.refs.some((r) => r.id === s.head)) allowed.add(s.head)
+  if (!solo.size && !s.refs.some((r) => r.id === s.head)) allowed.add(s.head)
   for (const c of s.log) {
     if (allowed.has(c.id)) c.parents.forEach((id) => allowed.add(id))
     if (excluded.has(c.id)) c.parents.forEach((id) => excluded.add(id))
-    if ((solo && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
+    if ((solo.size && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
     if (viewState.author && c.author !== viewState.author) continue
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
@@ -530,9 +593,15 @@ function rows() {
   for (const id of marked) if (!all.has(id)) marked.delete(id)
   if (typeof paintCommits === 'function') paintCommits()
   const status = $('.searchReview')
-  status.hidden = !(q || viewState.author || solo || hidden.size)
+  status.hidden = !(q || viewState.author || solo.size || hidden.size)
   $('#matchStats').textContent = [
-    solo ? '단독 · ' + solo.slice(solo.indexOf('/') + 1) : '',
+    solo.size
+      ? '단독 · ' +
+        (solo.size === 1
+          ? s.stash.find(([, , id]) => 'stash/' + id === viewState.solo[0])?.[0] ||
+            viewState.solo[0].split('/').slice(1).join('/')
+          : solo.size + '개')
+      : '',
     hidden.size ? '숨김 ' + hidden.size + '개' : '',
     viewState.results.length + ' / ' + s.log.length + '개 커밋',
   ]
@@ -553,7 +622,7 @@ function rows() {
   viewState.visible = all
   const stride = typeof pref === 'undefined' ? 32 : pref.density || 32
   box.style.setProperty('--stride', stride + 'px')
-  const visible = q || solo || hidden.size || viewState.author ? projected(s.log, all) : s.log
+  const visible = q || solo.size || hidden.size || viewState.author ? projected(s.log, all) : s.log
   const lanes = layout(visible),
     width = Math.max(70, ...lanes.map((l) => l.width * 17 + 20))
   const matches = visible.map((c, j) => [c, j])
@@ -629,21 +698,29 @@ function rows() {
       '"/></svg>'
     const pills = labels
       .sort((a, b) => Number(b.name === s.branch) - Number(a.name === s.branch))
-      .map(
-        (r) =>
-          '<span draggable="true" data-a="ref" data-v="' +
-          esc(r.type + '/' + r.name) +
-          '" title="' +
-          esc(
-            (typeof stackTitle === 'function' ? stackTitle(r) : '') +
-              (typeof refHint === 'function' ? refHint(r) : r.name),
-          ) +
-          '" class="pill" style="color:' +
-          (r.type === 'tags' ? '#efbe73' : col) +
-          '">' +
-          icon(r.type === 'tags' ? 'Tag' : r.type === 'heads' ? 'Laptop' : 'Cloud', 12) +
-          esc(r.name) +
-          '</span>',
+      .map((r) =>
+        r.type === 'stash'
+          ? '<span class="pill stashPill" title="' +
+            esc(r.message) +
+            '" data-a="stored" data-v="' +
+            esc(r.name) +
+            '">' +
+            icon('Archive', 12) +
+            esc(r.name) +
+            '</span>'
+          : '<span draggable="true" data-a="ref" data-v="' +
+            esc(r.type + '/' + r.name) +
+            '" title="' +
+            esc(
+              (typeof stackTitle === 'function' ? stackTitle(r) : '') +
+                (typeof refHint === 'function' ? refHint(r) : r.name),
+            ) +
+            '" class="pill" style="color:' +
+            (r.type === 'tags' ? '#efbe73' : col) +
+            '">' +
+            icon(r.type === 'tags' ? 'Tag' : r.type === 'heads' ? 'Laptop' : 'Cloud', 12) +
+            esc(r.name) +
+            '</span>',
       )
       .join('')
     return (
@@ -1180,7 +1257,7 @@ async function act(a, v = '', x, y) {
   }
   if (a === 'branches') {
     document.body.classList.remove('leftoff')
-    $('#filter').focus()
+    $('#filter').select()
     return
   }
   if (a === 'search') {
@@ -1226,7 +1303,7 @@ async function act(a, v = '', x, y) {
     if (!target) return
     if (!viewState.visible?.has(target.id)) {
       query = ''
-      viewState = { hidden: [], solo: '' }
+      viewState = { hidden: [], solo: [] }
       graph()
     }
     return act('commitRow', target.id)
@@ -1463,7 +1540,11 @@ async function act(a, v = '', x, y) {
   if (['apply', 'drop', 'pop'].includes(a))
     return change(
       'stored',
-      { mode: a, name: v || 'stash@{0}' },
+      {
+        mode: a,
+        name: v || 'stash@{0}',
+        expected: s.stash.find(([name]) => name === (v || 'stash@{0}'))?.[2],
+      },
       a + ' · ' + (v || 'stash@{0}') + ' 실행할까요?',
     )
   if (['lock', 'unlock', 'remove'].includes(a))

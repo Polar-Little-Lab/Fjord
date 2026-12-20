@@ -68,6 +68,13 @@ test('branch, tag, stash, worktree', async (t) => {
   await cmd('branch', { name: 'topic', id })
   await write('keep')
   await cmd('stash', { value: 'hold' })
+  const expected = (await state(root)).stash[0][2]
+  await write('newer')
+  await cmd('stash', { value: 'other' })
+  const snapshot = await state(root)
+  assert.ok(snapshot.log.some((c) => c.id === expected))
+  await assert.rejects(cmd('stored', { mode: 'drop', name: 'stash@{0}', expected }), /순서/)
+  await cmd('stored', { mode: 'drop', name: 'stash@{0}', expected: snapshot.stash[0][2] })
   await cmd('stored', { mode: 'pop', name: 'stash@{0}' })
   assert.match(await g('diff'), /keep/)
   const name = path.join(dir, 'tree')

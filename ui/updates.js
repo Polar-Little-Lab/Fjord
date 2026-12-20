@@ -49,54 +49,30 @@ async function notifyUpdate() {
 }
 setInterval(notifyUpdate, 60000)
 extra.checkUpdate = async () => {
-  if (!s) return simple('Fjord 업데이트', '저장소를 연 후 로그인된 GitHub CLI로 확인하세요.')
-  const root = s.root
+  const root = s?.root
   modal('Fjord 업데이트', '<p id="checkingRelease">GitHub Releases 확인 중…</p>')
   const checking = $('#checkingRelease')
   let result
   try {
     result = await api('updates')
   } catch (e) {
-    if (checking.isConnected && dialog.open) checking.textContent = e.message
+    if (checking.isConnected && dialog.open)
+      modal(
+        '릴리스 및 업데이트',
+        '<p>' +
+          esc(e.message) +
+          '</p><div class="refFooter">' +
+          returnSettings(5) +
+          grow +
+          btn('checkUpdate', 'History', '다시 시도') +
+          '</div>',
+      )
     return
   }
   if (!dialog.open || !checking.isConnected || s?.root !== root) return
   const update = availableUpdate(result, pref.previewReleases)
   const url = 'https://github.com/Polar-Little-Lab/Fjord/releases' + (update ? '/tag/' + update.tagName : '')
-  modal(
-    'Fjord 업데이트',
-    '<p>설치 버전 ' +
-      esc(result.version) +
-      ' · ' +
-      (pref.previewReleases ? '사전 배포 포함' : '정식 버전만') +
-      '</p><p class="pad">' +
-      (update
-        ? '새 버전 ' + esc(update.tagName) + '을 받을 수 있습니다.'
-        : '조회한 릴리스에 더 새로운 버전이 없습니다.') +
-      '</p><div class="stackList">' +
-      result.releases
-        .slice(0, 8)
-        .map(
-          (r) =>
-            '<div class="stackItem"><b>' +
-            esc(r.tagName) +
-            '</b><small>' +
-            esc(r.publishedAt?.slice(0, 10)) +
-            (r.isPrerelease ? ' · 사전 배포' : '') +
-            '</small></div>',
-        )
-        .join('') +
-      '</div><div class="flex formActions">' +
-      grow +
-      btn('copy', 'Copy', '릴리스 주소 복사', url) +
-      (update && window.fetchFjord && /^v[0-9.]+(?:-rc\.\d+)?$/.test(update.tagName)
-        ? btn('downloadUpdate', 'ArrowDownToLine', '다운로드 및 검증', update.tagName)
-        : '') +
-      (window.openFjordRelease
-        ? btn('openRelease', null, 'GitHub에서 열기', update?.tagName || '', 'primary')
-        : '') +
-      '</div>',
-  )
+  releaseSheet(result, update, url)
 }
 extra.openRelease = (tag) => window.openFjordRelease(tag)
 const activeProfile = () => pref.cliByRepo?.[s?.root] || ''

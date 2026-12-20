@@ -4,13 +4,13 @@ const savePref = (key, v) => localStorage.setItem('fjord.' + key, JSON.stringify
 const pref = readPref('prefs', { aliases: {}, groups: {}, stars: [], profiles: [], fetch: 0 })
 const persist = () => savePref('prefs', pref)
 function extendMenu(items, a, v) {
-  if (a === 'commitRow' && (query || viewState.author || viewState.solo || viewState.hidden.length))
+  if (a === 'commitRow' && (query || viewState.author || viewState.solo.length || viewState.hidden.length))
     items.unshift(['expandPath', '숨긴 부모 경로 펼치기', v])
   if (a === 'ref') {
     const r = s.refs.find((r) => r.type + '/' + r.name === v)
     items.push(
       ['pin', (pref.pins || []).includes(v) ? '고정 해제' : '상단 고정', v],
-      ['solo', viewState.solo ? '단독 표시 해제' : '단독 표시', v],
+      ['solo', viewState.solo.includes(v) ? '단독 표시 해제' : '단독 표시', v],
       ['hideRef', viewState.hidden.includes(v) ? '다시 표시' : '그래프에서 숨기기', v],
     )
     if (r.type === 'heads')
@@ -23,9 +23,22 @@ function extendMenu(items, a, v) {
       items.push(['remoteSwitch', '추적 브랜치로 전환', r.name], ['remoteDrop', '원격 브랜치 삭제', r.name])
     if (r.type === 'tags') items.push(['tagDrop', '원격 태그 삭제', r.name])
   }
+  if (a === 'remoteItem') items.push(...refGroupMenu('remotes', v))
   if (a === 'submodule') items.push(['modulePointer', '포인터 SHA 스테이징', v])
   if (a === 'tree') items.push(['treeGroup', '모든 워크트리를 탭 그룹으로 열기'])
   if (a === 'past') items.push(['binaryView', '바이트 비교', JSON.stringify([v, a])])
+  if (a === 'stored') {
+    const id = s.stash.find(([name]) => name === v)?.[2]
+    if (id)
+      items.push(
+        ['solo', viewState.solo.includes('stash/' + id) ? '단독 표시 해제' : '단독 표시', 'stash/' + id],
+        [
+          'hideRef',
+          viewState.hidden.includes('stash/' + id) ? '다시 표시' : '그래프에서 숨기기',
+          'stash/' + id,
+        ],
+      )
+  }
   if (a === 'stored') items.push(['stashFiles', '파일별 복원', v], ['stashRename', '메시지 변경', v])
   if (a === 'open')
     items.push(['alias', '별칭 설정', v], ['favorite', '즐겨찾기 전환', v], ['groupRepo', '그룹에 추가', v])
@@ -286,7 +299,7 @@ function settings() {
       'Command',
       '키보드 및 터미널',
       [
-        ['keys', '키보드 단축키'],
+        ['keys', '키보드 단축키', '동작 및 키 검색'],
         ['shortcuts', '추가 단축키 설정'],
         ['shellOptions', '터미널 셸', pref.shell || '기본값'],
       ],
@@ -343,10 +356,10 @@ function settings() {
       'CircleDot',
       'Fjord 정보',
       [
-        ['version', 'Fjord 버전 정보'],
+        ['version', 'Fjord 버전 정보', document.body.dataset.version],
         ['toggleUpdateCheck', 'GitHub CLI로 하루 한 번 업데이트 확인', !!pref.autoUpdateCheck],
         ['togglePreview', '업데이트 알림에 사전 배포 포함', !!pref.previewReleases],
-        ...(s ? [['checkUpdate', 'GitHub 업데이트 확인']] : []),
+        ['checkUpdate', '릴리스 내역 및 업데이트 확인'],
         ['diagnostics', '시스템 정보'],
       ],
     ],
@@ -587,18 +600,11 @@ const extra = {
     }
     for (const t of pref.groups[v]) await openRoot('open', t)
   },
-  solo: (v) => {
-    viewState.expanded = []
-    viewState.solo = viewState.solo === v ? '' : v
-    viewState.hidden = viewState.hidden.filter((x) => x !== v)
-    graph()
-  },
-  hideRef: (v) => {
-    viewState.expanded = []
-    viewState.solo = ''
-    const h = viewState.hidden
-    viewState.hidden = h.includes(v) ? h.filter((x) => x !== v) : h.concat(v)
-    graph()
+  solo: (v) => applyRefGroup(viewState.solo.includes(v) ? 'remove' : 'solo', [v]),
+  hideRef: (v) => applyRefGroup(viewState.hidden.includes(v) ? 'show' : 'hide', [v]),
+  refGroup: (v) => {
+    const [action, type, remote] = JSON.parse(v)
+    applyRefGroup(action, refKeys(type, remote))
   },
   predict: async (name) => simple('병합 사전 확인 · ' + name, await api('predict', { name })),
   cherries: () =>
@@ -778,17 +784,13 @@ const extra = {
     }
   },
   hooks: async () => simple('저장소 훅', await api('hooks')),
-  diagnostics: async () => simple('시스템 정보', s ? await api('diagnostics') : '저장소를 여세요.'),
+  diagnostics: () => diagnosticsSheet(),
   sparse: () =>
     ask('Sparse Checkout', [['value', '표시할 디렉터리 경로']], (d) =>
       change('sparse', d, '경로 밖의 추적 파일은 작업 폴더에서 숨겨집니다. 적용할까요?'),
     ),
   sparseOff: () => change('sparse', { mode: 'disable' }, '전체 파일을 가져올까요?'),
-  keys: () =>
-    simple(
-      '키보드 단축키',
-      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + Shift + T   닫은 탭 복원\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + Shift + B   브랜치 전환\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   선택한 파일 추가 / 해제\nCtrl / ⌘ + 클릭   개별 선택\nShift + 클릭   범위 선택\nShift + ↑ / ↓   파일 범위 또는 브랜치 이동\nCtrl / ⌘ + A   현재 목록 전체 선택\nShift + F10   선택 메뉴\nCtrl + Tab / Ctrl + Shift + Tab   다음 / 이전 탭\nCtrl / ⌘ + Shift + H   파일 이력 검색\nCtrl / ⌘ + Shift + M   커밋 메시지 입력\nEsc   메뉴 닫기 / 선택 해제\n터미널에서 ⌘ + Option / Ctrl + Shift + N, W   세션 추가, 닫기\n⌘ + Option + ← / → 또는 Ctrl + Page Up / Down   세션 전환',
-    ),
+  keys: () => shortcutSheet(),
   allSearch: async () => {
     if (!query.trim()) return toast('검색어를 입력하세요.')
     options(
@@ -1095,7 +1097,7 @@ document.addEventListener(
       return
     }
     if (mod && k === 'f' && viewer && $('pre')) a = 'findDiff'
-    if (mod && e.altKey && k === 'f' && s) a = 'branches'
+    if (mod && e.altKey && (k === 'f' || e.code === 'KeyF') && s) a = 'branches'
     if (mod && e.shiftKey && k === 'h' && s) a = 'files'
     if (mod && k === 'enter' && e.shiftKey && $('#message') && s) {
       e.stopImmediatePropagation()

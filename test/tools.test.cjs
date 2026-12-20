@@ -292,6 +292,17 @@ test('stack base validates inputs and private updates use the intended project',
   assert.throws(() => command({ op: 'changeBase', number: '--help', value: 'main' }))
   assert.throws(() => command({ op: 'changeBase', number: 1, value: '--help' }))
   assert.ok(command({ op: 'updates' }).includes('Polar-Little-Lab/Fjord'))
+  assert.throws(() => command({ op: 'releaseNotes', value: '--help' }))
+  assert.deepEqual(command({ op: 'releaseNotes', value: 'v0.3.0-rc.6' }), [
+    'gh',
+    'release',
+    'view',
+    'v0.3.0-rc.6',
+    '--repo',
+    'Polar-Little-Lab/Fjord',
+    '--json',
+    'body',
+  ])
 })
 test('submodule pointer updates the index without moving submodule HEAD', async (t) => {
   const { root, g, cmd } = await setup(t)
@@ -634,4 +645,32 @@ test('release downloads choose native assets and remove files on checksum mismat
   assert.deepEqual(await fs.readdir(folder), [])
   const target = await download(folder, tag, '', fake(data))
   assert.equal(await fs.readFile(target, 'utf8'), data)
+})
+
+test('restack preserves both merge parents and refuses a manual merge amendment', async (t) => {
+  const { root, cmd, g, chain, tips } = await stackExample(t)
+  await g('switch', '-c', 'side', 'topic/first')
+  await fs.writeFile(path.join(root, 'side.txt'), 'side')
+  await g('add', 'side.txt')
+  await g('commit', '-m', 'side work')
+  await g('switch', 'topic/second')
+  await g('merge', '--no-ff', '-m', 'combine', 'side')
+  await g('switch', 'main')
+  const heads = await tips()
+  const plan = await cmd('stackPlan', { chain })
+  assert.equal(plan.rows[1].merges, 1)
+  const { backup } = await cmd('restack', { chain, heads })
+  assert.equal((await g('show', '-s', '--format=%s', 'topic/second^1')).trim(), 'second')
+  assert.equal((await g('show', '-s', '--format=%s', 'topic/second^2')).trim(), 'side work')
+  assert.equal((await g('rev-parse', 'topic/second^2^')).trim(), (await tips())[1])
+  assert.equal((await g('show', 'topic/second:side.txt')).trim(), 'side')
+  await cmd('stackUndo', { backup })
+  assert.deepEqual(await tips(), heads)
+  await g('switch', 'topic/second')
+  await fs.writeFile(path.join(root, 'side.txt'), 'manual edit')
+  await g('commit', '-am', 'combined', '--amend')
+  await g('switch', 'main')
+  const amended = await tips()
+  await assert.rejects(cmd('restack', { chain, heads: amended }), /자동으로 재현/)
+  assert.deepEqual(await tips(), amended)
 })
