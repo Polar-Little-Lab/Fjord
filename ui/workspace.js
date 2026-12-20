@@ -469,8 +469,7 @@ Object.assign(extra, {
     extra.accountCenter()
     toast('CLI 설정 변경 완료 · 로그인 후 활성 계정을 확인하세요. Git 인증은 별도입니다.')
   },
-  orgs: async () =>
-    simple('GitHub 조직', (await api('organizations')).join('\n') || '공개된 조직이 없습니다.'),
+  orgs: () => organizationDirectory(),
   accountInfo: async (provider) => {
     const r = await api('account', { provider })
     simple(provider, [r.login, r.name].filter(Boolean).join(' · '))

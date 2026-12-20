@@ -198,7 +198,17 @@ async function test() {
           isPrerelease: true,
         })),
       },
-      feed: [{ kind: 'status', author: 'Polar', title: 'Review changes', date: '2026-12-20', body: 'demo' }],
+      feedHead: '2'.repeat(40),
+      feed: [
+        {
+          id: '1'.repeat(40),
+          kind: 'status',
+          author: 'Polar',
+          title: 'Review changes',
+          date: '2026-12-20',
+          body: 'demo',
+        },
+      ],
       plan: ['첫 번째 변경', '두 번째 변경', '세 번째 변경'].map((title, i) => ({
         title,
         id: String(i).repeat(40),
@@ -206,7 +216,21 @@ async function test() {
       })),
     }
     const mockDialogs = (route) => {
-      const { op } = route.request().postDataJSON()
+      const { op, kind } = route.request().postDataJSON()
+      if (op === 'directory')
+        return route.fulfill({
+          json: {
+            result: {
+              orgs: [
+                { name: 'Northwind', role: 'admin' },
+                { name: 'Studio', role: 'member' },
+              ],
+              teams: [{ name: 'Desktop', slug: 'desktop', privacy: 'closed' }],
+              members: [{ name: 'Polar', type: 'User' }],
+              people: [{ name: 'Robin', type: 'User' }],
+            }[kind],
+          },
+        })
       if (Object.hasOwn(fixtures, op)) return route.fulfill({ json: { result: fixtures[op] } })
       return route.continue()
     }
@@ -243,6 +267,7 @@ async function test() {
         'sparse',
         'settings',
         'accountCenter',
+        'orgs',
         'prStacks',
         'checkUpdate',
         'hooks',
@@ -280,6 +305,7 @@ async function test() {
         )
         if (name === 'editHook') await page.locator('dialog [data-a=editHook]').first().click()
         if (name === 'editHook') await page.waitForSelector('#writeHook')
+        if (name === 'orgs') await page.waitForSelector('#directoryRows [data-kind=teams]')
         if (name === 'accountCenter') {
           await page.click('#refreshAccounts')
           await page.waitForSelector('#GitHubState.connected')
@@ -299,6 +325,7 @@ async function test() {
           await page.fill('#feedSearch', 'polar')
           await page.selectOption('#feedKind', 'status')
           assert.equal(await page.locator('#feed .choice').count(), 1)
+          await page.check('#feedAlert')
           await page.click('#feedWatch')
           await page.waitForSelector('#feedWatch[aria-pressed=true]')
         }
@@ -349,7 +376,33 @@ async function test() {
           await page.locator('#steps select').first().press('Alt+ArrowDown')
           assert.ok(await page.isEnabled('#rewriteNow'))
         }
+        if (name === 'orgs') {
+          await page.fill('#directoryQuery', 'north')
+          assert.equal(await page.locator('#directoryRows tbody tr').count(), 1)
+          await page.click('[data-kind=teams]')
+          await page.click('[data-kind=members]')
+          await page.waitForSelector('#directoryRows [data-a=copy]')
+          assert.match(await page.innerText('#directoryRows'), /Polar/)
+          await page.keyboard.press('Escape')
+          await page.waitForSelector('[data-kind=members]')
+          await page.keyboard.press('Escape')
+          await page.waitForSelector('[data-kind=people]')
+        }
         if (name === 'palette') {
+          await page.selectOption('#commandScope', '파일')
+          await page.fill('#findOption', 'app.js')
+          await page.waitForSelector('#choices [data-a=edit][data-v="app.js"]')
+          await page.selectOption('#commandScope', '브랜치')
+          await page.fill('#findOption', 'feature')
+          await page.waitForSelector('#choices [data-a=activateRef]')
+          await checkModal('palette-branches-' + theme)
+          assert.ok(
+            await page
+              .locator('.commandResults .choice')
+              .first()
+              .evaluate((b) => b.offsetHeight <= 50),
+          )
+          await page.keyboard.press('Escape')
           await page.fill('#findOption', 'nomatch123')
           await page.waitForSelector('.emptyOptions')
           await page.keyboard.press('Escape')
@@ -358,6 +411,15 @@ async function test() {
         }
         await page.keyboard.press('Escape')
         await page.waitForSelector('dialog', { state: 'hidden' })
+        if (name === 'exchange') {
+          await page.evaluate(() => pollFeedAlert())
+          await page.waitForSelector('aside .hasFeedUpdate')
+          await page.click('aside [data-a=exchange]')
+          await page.waitForSelector('#feed .choice')
+          assert.equal(await page.locator('aside .hasFeedUpdate').count(), 0)
+          await page.uncheck('#feedAlert')
+          await page.keyboard.press('Escape')
+        }
       }
     }
     await page.unroute('**/api', mockDialogs)
@@ -366,7 +428,7 @@ async function test() {
       document.body.classList.remove('light')
     })
     await page.setViewportSize({ width: 1480, height: 900 })
-    console.log('PASS 26 dialog flows in dark and light themes at 960x620')
+    console.log('PASS 27 dialog flows in dark and light themes at 960x620')
 
     const mockHosting = async (route) => {
       const data = route.request().postDataJSON()

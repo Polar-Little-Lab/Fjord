@@ -107,6 +107,7 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
         regular,
         backup,
       })
+    case 'feedHead':
     case 'feed':
     case 'sendEntry':
       return require('./exchange.cjs')(root, d, { git, g, check, ref, hash })

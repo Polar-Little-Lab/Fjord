@@ -128,7 +128,16 @@ function start(pick) {
         return json({ result })
       }
       if (!roots.has(d.root)) throw Error('저장소를 먼저 여세요.')
-      const write = !['state', 'snapshot', 'details', 'diff', 'blame', 'history', 'compare'].includes(d.op)
+      const write = ![
+        'state',
+        'snapshot',
+        'feedHead',
+        'details',
+        'diff',
+        'blame',
+        'history',
+        'compare',
+      ].includes(d.op)
       if (write && busy.has(d.root)) throw Error('진행 중인 작업을 기다려 주세요.')
       let job
       if (d.job && ['fetch', 'pull', 'push', 'pushTag', 'submodule', 'lfs'].includes(d.op)) {

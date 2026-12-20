@@ -140,6 +140,7 @@ test('shared feed on a bare remote preserves local HEAD and index', async (t) =>
     ['workspace', 'patch', 'status'],
   )
   const latest = (await cmd('feed', c))[0].id
+  assert.equal(await cmd('feedHead', c), latest)
   assert.equal(await cmd('feed', { ...c, since: latest }), null)
   assert.equal(await g('rev-parse', 'HEAD'), initial)
   assert.equal(await g('status', '--porcelain'), '')
@@ -673,4 +674,25 @@ test('restack preserves both merge parents and refuses a manual merge amendment'
   const amended = await tips()
   await assert.rejects(cmd('restack', { chain, heads: amended }), /자동으로 재현/)
   assert.deepEqual(await tips(), amended)
+})
+
+test('GitHub directory only queries paginated membership and team routes', () => {
+  const { command } = require('../integrations.cjs')
+  const route = (kind, org = 'Polar-Little-Lab', team = 'desktop') =>
+    command({ op: 'directory', kind, org, team })
+  assert.deepEqual(route('orgs'), [
+    'gh',
+    'api',
+    '--hostname',
+    'github.com',
+    '--paginate',
+    '--slurp',
+    'user/memberships/orgs?state=active&per_page=100',
+  ])
+  assert.equal(route('teams').at(-1), 'orgs/Polar-Little-Lab/teams?per_page=100')
+  assert.equal(route('members').at(-1), 'orgs/Polar-Little-Lab/teams/desktop/members?per_page=100')
+  assert.equal(route('people').at(-1), 'orgs/Polar-Little-Lab/members?per_page=100')
+  assert.throws(() => route('members', 'org', '../admin'))
+  assert.throws(() => route('teams', '--bad'))
+  assert.throws(() => route('delete'))
 })

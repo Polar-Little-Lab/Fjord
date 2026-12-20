@@ -1,12 +1,16 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC6](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.6)이며 main은 **0.3.1-dev.7**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC7](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.7)입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
 
-## RC6 이후 개발판
+## RC7 변경 사항
+
+- [작업 검색](docs/command-search.png)에서 Ctrl/⌘ + P로 명령, 파일, 브랜치, 태그, 저장소, 스태시, 워크트리를 검색합니다. [범위 선택](docs/command-branches.png) 후 방향키와 Enter로 실행합니다. 브랜치를 선택하면 전환하며 파일을 선택하면 편집기를 엽니다.
+- [GitHub 조직 및 팀](docs/organization-directory.png)에서 내 역할, 조직 멤버와 팀별 멤버를 조회합니다. 조직 읽기 권한과 --paginate --slurp를 지원하는 gh가 필요합니다. 데스크톱은 선택한 조직의 GitHub SSO 화면을 열 수 있습니다.
+- 팀 공유의 목록 밖 알림은 기본적으로 꺼져 있습니다. 직접 켜면 현재 저장소에서 앱 창이 보이고 대화상자가 닫혀 있을 때 15초마다 채널 변경을 확인합니다. 새 항목 표시를 보려면 왼쪽 팀 공유를 확인하세요. 앱 종료 시 해제됩니다.
 
 - [단축키 표](docs/keyboard-reference.png)에서 동작 이름이나 키 조합으로 검색하세요. Ctrl/⌘ + /로 열고 Ctrl/⌘ + F로 검색창으로 돌아갑니다. 사용자 지정에서 Alt/Option + Shift + 영문 키를 추가하거나 해제할 수 있습니다.
 - [릴리스 목록](docs/release-history.png)에서 버전을 누르면 [변경 내역과 설치 안내](docs/release-detail.png)가 펼쳐집니다. 한 번 더 누르면 접힙니다. 목록의 채널 필터는 업데이트 알림 설정을 바꾸지 않습니다. 화면 예시는 테스트 응답으로 촬영했습니다.
@@ -126,4 +130,4 @@ Linux에서 node-pty를 빌드하려면 Python 3, make, C++ 컴파일러가 필�
 - `npm run test:desktop` — 설치한 Electron에서 저장소 열기·터미널·재시작 복원을 검사합니다. FJORD_BINARY로 패키징된 실행 파일을 지정할 수 있습니다.
 - [CI 실행 내역](https://github.com/Polar-Little-Lab/Fjord/actions) · [남은 구현과 검증](ROADMAP.md) · [아이콘 라이선스](LICENSE-lucide)
 
-실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC6 배포 절차와 검증 항목](RC6.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.
+실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC7 배포 절차와 검증 항목](RC7.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.

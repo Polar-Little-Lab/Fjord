@@ -12,6 +12,7 @@ module.exports = async function exchange(root, d, { git, g, check, ref, hash }) 
   const branch = 'refs/heads/fjord-share/' + channel
   check((await g('remote')).split('\n').includes(remote), '등록된 원격 이름을 선택하세요.')
   const head = (await g('ls-remote', '--heads', remote, branch)).split('\t')[0]
+  if (d.op === 'feedHead') return head ? hash(head) : ''
   if (d.op === 'feed' && head && head === d.since) return null
   if (head) {
     hash(head)

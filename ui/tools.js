@@ -1,6 +1,7 @@
 'use strict'
 const readPref = (key, fallback) => JSON.parse(localStorage.getItem('fjord.' + key) || 'null') ?? fallback
 const savePref = (key, v) => localStorage.setItem('fjord.' + key, JSON.stringify(v))
+const feedAlerts = new Map()
 const pref = readPref('prefs', { aliases: {}, groups: {}, stars: [], profiles: [], fetch: 0 })
 const persist = () => savePref('prefs', pref)
 function extendMenu(items, a, v) {
@@ -313,6 +314,7 @@ function settings() {
         ...(s
           ? [
               ['accountCenter', 'GitHub · GitLab 계정'],
+              ['orgs', 'GitHub 조직 및 팀'],
               [
                 'chooseCLI',
                 '저장소별 GitHub · GitLab CLI 설정',
@@ -905,6 +907,7 @@ function observeWorkspace() {
   window.workspaceEvents?.observe(s && !pref.noWatch ? s.root : null)
 }
 function onDraw() {
+  if (s) paintFeedAlert()
   observeWorkspace()
   savePref('tabs', tabs)
   $$('[data-a=open],[data-a=ref]').forEach((b) => {
@@ -1244,12 +1247,45 @@ function exchangeSettings() {
     ],
     (d) => {
       pref.channels ??= {}
+      feedAlerts.delete(s.root)
+      paintFeedAlert()
       pref.channels[s.root] = d
       persist()
       toast('설정을 저장했습니다. 게시할 때만 내용이 전송됩니다.')
     },
   )
 }
+function paintFeedAlert() {
+  const badge = $('aside [data-a=exchange]')
+  if (!badge) return
+  const unread = !!feedAlerts.get(s?.root)?.unread
+  badge.classList.toggle('hasFeedUpdate', unread)
+  badge.setAttribute('aria-label', unread ? '팀 공유 · 새 항목' : '팀 공유')
+}
+async function pollFeedAlert() {
+  if (!s || document.hidden || waiting || dialog.open) return
+  const root = s.root,
+    alert = feedAlerts.get(root)
+  if (!alert || alert.pending || Date.now() < alert.retry) return
+  alert.pending = true
+  const started = alert.version
+  try {
+    const head = await api('feedHead', { remote: alert.remote, channel: alert.channel })
+    if (s?.root !== root || feedAlerts.get(root) !== alert || dialog.open || alert.version !== started) return
+    alert.retry = 0
+    if (head && head !== alert.head) {
+      alert.unread = true
+      paintFeedAlert()
+      toast('팀 공유 · ' + alert.channel + '에 변경이 있습니다.')
+    }
+    alert.head = head
+  } catch {
+    alert.retry = Date.now() + 60000
+  } finally {
+    alert.pending = false
+  }
+}
+setInterval(pollFeedAlert, 15000)
 async function exchangeView() {
   if (!channelFor()) return exchangeSettings()
   const root = s.root,
@@ -1262,7 +1298,7 @@ async function exchangeView() {
       btn('shareStatus', 'GitBranch', '작업 상태 공유') +
       btn('shareWorkspace', 'Layers', '그룹 공유') +
       '</div>' +
-      '<div class="feedControls"><input type="search" id="feedSearch" placeholder="제목, 작성자 검색" aria-label="공유 항목 검색"><select id="feedKind" aria-label="항목 종류"><option value="">모든 항목</option><option value="patch">패치</option><option value="status">작업 상태</option><option value="workspace">그룹</option></select><button id="feedRefresh">새로 고침</button><button id="feedWatch" aria-pressed="false">자동 동기화</button></div><p class="dim" role="status" id="feedStatus"></p><div id="feed"></div>',
+      '<div class="feedControls"><input type="search" id="feedSearch" placeholder="제목, 작성자 검색" aria-label="공유 항목 검색"><select id="feedKind" aria-label="항목 종류"><option value="">모든 항목</option><option value="patch">패치</option><option value="status">작업 상태</option><option value="workspace">그룹</option></select><button id="feedRefresh">새로 고침</button><button id="feedWatch" aria-pressed="false">자동 동기화</button></div><label class="feedAlertOption"><input type="checkbox" id="feedAlert" disabled>목록을 닫아도 이 저장소에서 새 항목 확인 · 15초마다, 앱 종료 전까지</label><p class="dim" role="status" id="feedStatus"></p><div id="feed"></div>',
     true,
   )
   const feed = $('#feed'),
@@ -1274,6 +1310,20 @@ async function exchangeView() {
   let items = [],
     running = false,
     interval = null
+  const alertToggle = $('#feedAlert')
+  alertToggle.checked = feedAlerts.has(root)
+  alertToggle.disabled = !alertToggle.checked
+  alertToggle.onchange = () => {
+    if (alertToggle.checked)
+      feedAlerts.set(root, {
+        remote: channel.remote,
+        channel: channel.channel,
+        head: items[0]?.id || '',
+        version: 0,
+      })
+    else feedAlerts.delete(root)
+    paintFeedAlert()
+  }
   const active = () => dialog.open && feed.isConnected && s?.root === root
   function stop() {
     clearInterval(interval)
@@ -1339,6 +1389,14 @@ async function exchangeView() {
       if (latest !== null) {
         items = latest
         draw()
+        alertToggle.disabled = false
+        const alert = feedAlerts.get(root)
+        if (alert) {
+          alert.version++
+          alert.unread = false
+          alert.head = items[0]?.id || ''
+          paintFeedAlert()
+        }
       }
       status.textContent =
         channel.remote + ' · 최근 ' + items.length + '건 · ' + new Date().toLocaleTimeString() + ' 확인'

@@ -1,4 +1,4 @@
-# GitKraken 비AI 기능 대조표 · 0.3.1-dev.7
+# GitKraken 비AI 기능 대조표 · 0.3.0-rc.7
 
 공식 [브랜치 전환과 드래그](https://help.gitkraken.com/gitkraken-desktop/branching-and-merging/), [검색](https://help.gitkraken.com/gitkraken-desktop/search/), [화면](https://help.gitkraken.com/gitkraken-desktop/interface/), [설정](https://help.gitkraken.com/gitkraken-desktop/preferences/), [키보드 단축키](https://help.gitkraken.com/gitkraken-desktop/keyboard-shortcuts/)와 비교합니다. 구현 열은 코드가 있는 범위이며 모든 경우의 동작을 보장하지 않습니다.
 
@@ -14,11 +14,13 @@
 | 충돌 | 양쪽·원본·결과, 블록별 양쪽 선택, 선택 삽입, 파일 단위 해결, 여러 로컬 브랜치 병합 검사, 바이너리·삭제 선택 | 복잡한 이름 변경 및 경로 충돌, 팀 자동 예측 |
 | 확장 | 스태시 이름·개별 복원, 워크트리, 서브모듈 포인터 편집, LFS 추적·잠금, Gitflow 시작·병합·태그·역병합 | LFS 서버별 검증 |
 | 협업 | GitHub·GitLab CLI 기반 목록·생성·댓글·승인·이슈 닫기 및 재개, GitHub PR 스택과 대상 브랜치 변경, 선형 및 재현 가능한 두 부모 병합 스택 재배치·일괄 Push 및 로컬 복구, 다른 4개 서비스의 목록 조회 | 실계정 검증, 수동 해결이 포함된 병합 또는 세 부모 이상인 스택, 자체 호스팅 환경별 검증 |
-| 팀 | 작업자별 로컬 커밋 집계, Launchpad 검색, 그룹 입출력, 선택한 Git 원격에 패치·상태·그룹 공유, 15초 간격 변경 확인과 목록 갱신, GitHub 조직 조회 | 조직·역할·SSO 관리, 실시간 팀 동기화, 공유 서버 권한과 감사 로그 |
+| 팀 | 작업자별 로컬 커밋 집계, Launchpad 검색, 그룹 입출력, 선택한 Git 원격에 패치·상태·그룹 공유, 15초 간격 변경 확인과 목록 갱신, GitHub 조직·팀·멤버 조회와 SSO 연결 | 조직·역할·SSO 관리, 실시간 팀 동기화, 공유 서버 권한과 감사 로그 |
 | 도구 | 터미널 탭·셸 선택·높이 저장, 명령 검색, 테마·배율·작성자 프로필, 한국어와 주 화면 영어, 추가 단축키, CLI 인증 명령 연결 및 CLI 설정 프로필, Windows의 WSL 경로 변환, 커밋 링크 붙여넣기, 키보드 메뉴 탐색 | OS 링크 등록, 전송 계정 분리, 전체 번역·키맵·접근성 |
 | 배포 | 잠금 파일, 네이티브 앱 디렉터리 빌드·실행 검사, 설치 파일 생성 및 macOS 서명·공증 파이프라인, GitHub 릴리스 수동 및 선택적 일일 확인 | Windows 서명·자동 설치 및 장시간 사용성 검증 |
 
-## RC6 이후 화면과 동작 검토
+## RC7 화면과 동작 검토
+
+- GitKraken [작업 검색](https://help.gitkraken.com/gitkraken-desktop/command-palette/)과 [조직 화면](https://help.gitkraken.com/wp-content/uploads/organization-2025-2.png)을 대조했습니다. 파일·브랜치 검색과 짧은 결과 목록의 행 높이, 조직·팀·멤버 탐색, 목록 밖 새 공유 항목 표시와 읽음 처리를 검사합니다. 조직과 공유 알림 화면은 고정 응답으로 검사하고 Git 원격 조회는 별도의 임시 저장소에서 실행합니다. 조직 역할 수정과 SSO 정책 관리는 지원하지 않습니다.
 
 - GitKraken [숨김 및 단독 표시](https://help.gitkraken.com/gitkraken-desktop/hiding-and-soloing/)와 [섹션 메뉴 화면](https://help.gitkraken.com/wp-content/uploads/hide-show-all@2x.png)을 참고해 다중 선택과 섹션 단위 표시를 구현했습니다. 스태시 두 개를 만든 후 이전 스태시도 그래프에 나타나는지, 순서가 바뀌면 삭제를 차단하는지 확인했습니다.
 - [단축키 안내](https://help.gitkraken.com/gitkraken-desktop/keyboard-shortcuts/)와 대조해 설정과 단축키 표에서 검색 포커스 이동을 지원합니다. 단축키 중복, 지정 및 해제와 릴리스 필터, 노트 펼치기·접기, 설정으로 돌아가기를 검사합니다. 로그인한 실제 GitHub 계정의 응답은 검증하지 않았습니다.
@@ -52,7 +54,7 @@
 | 협업 및 공유 | Launchpad 연동 오류와 재시도, PR 스택, 팀 공유와 게시 전 검토, 여러 줄 본문 |
 | 데스크톱 | 외부 편집 알림, 터미널 입력과 높이 조절, 탭 복원 |
 
-[UI 검증 스크립트](scripts/verify-ui.cjs)는 960×620에서 26개 모달 흐름을 다크·라이트 테마로 각각 실행합니다. 배포 조회, 공유 피드, PR 목록, 리베이스 계획 등에는 고정 데이터를 사용합니다. 이미지 비교는 테스트 이미지로 배치를 검사합니다. 실제 OAuth·원격 게시, OS 기본 파일 선택기, 모든 언어·화면 배율 조합은 검증 범위 밖입니다.
+[UI 검증 스크립트](scripts/verify-ui.cjs)는 960×620에서 27개 모달 흐름을 다크·라이트 테마로 각각 실행합니다. 배포 조회, 공유 피드, PR 목록, 리베이스 계획 등에는 고정 데이터를 사용합니다. 이미지 비교는 테스트 이미지로 배치를 검사합니다. 실제 OAuth·원격 게시, OS 기본 파일 선택기, 모든 언어·화면 배율 조합은 검증 범위 밖입니다.
 
 ## RC3 화면 비교
 

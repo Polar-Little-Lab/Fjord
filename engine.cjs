@@ -309,6 +309,7 @@ async function run(root, d, job) {
     case 'changeBase':
     case 'releaseNotes':
     case 'updates':
+    case 'directory':
     case 'organizations':
       return require('./integrations.cjs').execute(root, d)
     case 'publish':

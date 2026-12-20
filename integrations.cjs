@@ -38,6 +38,25 @@ function command(d) {
         '--json',
         'tagName,isPrerelease,publishedAt',
       ]
+    case 'directory': {
+      let endpoint = 'user/memberships/orgs?state=active&per_page=100'
+      if (d.kind !== 'orgs') {
+        if (typeof d.org !== 'string' || !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(d.org))
+          throw Error('조직 이름을 확인하세요.')
+        const base = 'orgs/' + d.org
+        if (d.kind === 'teams') endpoint = base + '/teams?per_page=100'
+        else if (
+          d.kind === 'members' &&
+          typeof d.team === 'string' &&
+          /^[a-z0-9_.-]+$/i.test(d.team) &&
+          !/^\.{1,2}$/.test(d.team)
+        )
+          endpoint = base + '/teams/' + d.team + '/members?per_page=100'
+        else if (d.kind === 'people') endpoint = base + '/members?per_page=100'
+        else throw Error('팀을 확인하세요.')
+      }
+      return ['gh', 'api', '--hostname', 'github.com', '--paginate', '--slurp', endpoint]
+    }
     case 'organizations':
       return ['gh', 'api', 'user/orgs', '--jq', '.[].login']
     default:
@@ -57,9 +76,21 @@ async function execute(root, d) {
     if (d.op === 'organizations') return stdout.trim().split('\n').filter(Boolean)
     if (d.op === 'changeBase') return true
     const result = JSON.parse(stdout)
+    if (d.op === 'directory')
+      return result
+        .flat()
+        .map((r) =>
+          d.kind === 'orgs'
+            ? { name: r.organization.login, role: r.role }
+            : d.kind === 'teams'
+              ? { name: r.name, slug: r.slug, privacy: r.privacy }
+              : { name: r.login, type: r.type },
+        )
     if (d.op === 'account') return { login: result.login || result.username, name: result.name }
     return d.op === 'updates' ? { version, releases: result } : result
   } catch (e) {
+    if (d.op === 'directory')
+      throw Error('GitHub CLI 로그인, 조직 읽기 권한(read:org) 및 SSO 승인을 확인하세요.')
     throw Error(bin + ' CLI 설치와 로그인, 저장소 접근 권한을 확인하세요.')
   }
 }

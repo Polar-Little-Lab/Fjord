@@ -1145,14 +1145,23 @@ function palette() {
     ['homeSection', '저장소 관리', 'all'],
     ['workspaces', '워크스페이스'],
     ['keys', '키보드 단축키'],
+    ['checkUpdate', '릴리스 내역 및 업데이트 확인'],
+    ['version', 'Fjord 버전 정보'],
   ]
-  options(
-    '작업 검색',
+  commandSearch(
     s
       ? [
           ...commands,
           ...common,
           ['launch', 'Launchpad'],
+          ['orgs', 'GitHub 조직 및 팀'],
+          ['prStacks', 'PR 스택'],
+          ['exchange', '팀 공유'],
+          ['predictMany', '여러 브랜치 충돌 검사'],
+          ['branches', '참조 필터'],
+          ['diagnostics', '시스템 정보'],
+          ['backups', '파일 복구본'],
+          ['shortcuts', '추가 단축키 설정'],
           ['terminal', '터미널'],
           ['hooks', 'Git 훅 관리'],
           ['accountCenter', 'GitHub · GitLab 계정'],
