@@ -169,6 +169,8 @@ async function openRoot(op = 'open', root) {
   d.limit = pref.graphDepth || 2000
   const r = op === 'clone' ? await cloneWithProgress(d) : await api(op, d)
   if (ticket !== serial) return
+  clearTimeout(timer)
+  $('#toast').hidden = true
   marked.clear()
   viewState = { hidden: [], solo: '' }
   s = r
@@ -855,6 +857,7 @@ async function show(op, data, title) {
     return binaryView(data.name, data.id ? 'past' : data.cached ? 'cached' : 'working')
   viewer = { op, data, source }
   let i = 0,
+    inHunk = false,
     line = -1
   center.innerHTML =
     '<div class="bar">' +
@@ -880,8 +883,10 @@ async function show(op, data, title) {
     source
       .split('\n')
       .map((l) => {
-        if (l.startsWith('@@ ')) line = -1
-        else line++
+        if (l.startsWith('@@ ')) {
+          inHunk = true
+          line = -1
+        } else line++
         if (l.startsWith('@@ ') && op === 'diff' && !data.id)
           return (
             '<span class="hunk">' +
@@ -900,9 +905,9 @@ async function show(op, data, title) {
             : ''
         return (
           '<span class="line ' +
-          (l.startsWith('+')
+          (inHunk && l.startsWith('+')
             ? 'add'
-            : l.startsWith('-')
+            : inHunk && l.startsWith('-')
               ? 'del'
               : l.startsWith('@@ ')
                 ? 'changeAnchor'
@@ -1489,7 +1494,50 @@ document.onclick = (e) => {
   e.preventDefault()
   go(b.dataset.a, b.dataset.v, e.clientX, e.clientY)
 }
+function diffLineMenu(e) {
+  const line = e.target.closest('#center pre .line')
+  if (!line || viewer?.op !== 'diff' || viewer.data.id) return false
+  const selection = window.getSelection()
+  const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null
+  const highlighted =
+    range && range.intersectsNode(line) && line.parentElement.contains(range.commonAncestorContainer)
+  const inputs = highlighted
+    ? $$('#center pre .line input[data-part]').filter((el) => range.intersectsNode(el.parentElement))
+    : [line.querySelector('input[data-part]')].filter(Boolean)
+  if (!inputs.length) return false
+  e.preventDefault()
+  const part = inputs[0].dataset.part
+  if (inputs.some((el) => el.dataset.part !== part)) {
+    toast('변경 묶음 하나 안에서 줄을 선택하세요.')
+    return true
+  }
+  const diff = viewer
+  const lines = inputs.map((el) => Number(el.value))
+  const items = [
+    ['applyRange', '변경 ' + lines.length + '줄 ' + (diff.data.cached ? '스테이징 해제' : '스테이징')],
+  ]
+  items.push(['applyPart', diff.data.cached ? '변경 묶음 전체 해제' : '변경 묶음 전체 스테이징'])
+  if (highlighted) items.push(['copyRange', '선택한 텍스트 복사'])
+  popup(items, e.clientX, e.clientY)
+  const text = highlighted ? selection.toString() : ''
+  for (const button of menu.querySelectorAll('button')) {
+    button.onclick = (event) => {
+      event.stopPropagation()
+      menu.hidden = true
+      if (button.dataset.a === 'copyRange') return go('copy', text)
+      if (viewer !== diff || waiting || !line.isConnected) return
+      change('hunk', {
+        ...diff.data,
+        source: diff.source,
+        index: Number(part),
+        lines: button.dataset.a === 'applyPart' ? undefined : lines,
+      }).catch((err) => toast(err.message))
+    }
+  }
+  return true
+}
 document.oncontextmenu = (e) => {
+  if (diffLineMenu(e)) return
   const b = e.target.closest('[data-a]')
   if (!b) return
   if (!s && b.dataset.a === 'open') {
@@ -1507,6 +1555,11 @@ document.onkeydown = (e) => {
     k = e.key.toLowerCase()
   const input = e.target.matches('input,textarea,[contenteditable]')
   let a
+  if (k === 'escape' && !menu.hidden) {
+    menu.hidden = true
+    e.preventDefault()
+    return
+  }
   if (k === 'escape') {
     menu.hidden = true
     if (viewer) a = 'back'
@@ -1522,9 +1575,11 @@ document.onkeydown = (e) => {
     if (m && e.shiftKey) a = { s: 'stageAll', u: 'unstageAll', o: 'new', z: 'redo' }[k]
     else if (m) a = { z: 'undo', y: 'redo', b: 'branch', l: 'fetch', f: 'search', j: 'left', k: 'right' }[k]
     else if (['j', 'k', 'arrowup', 'arrowdown'].includes(k) && $('#scroll')) {
-      const rows = $$('[data-a=commitRow]'),
-        i = rows.findIndex((b) => b.dataset.v === selected)
-      rows[Math.max(0, i + (['j', 'arrowdown'].includes(k) ? 1 : -1))]?.click()
+      const list = viewState.results || []
+      const i = list.indexOf(selected)
+      const down = k === 'j' || k === 'arrowdown'
+      if (!down && i === 0) go('wip')
+      else if (list.length) go('commitRow', list[Math.max(0, Math.min(list.length - 1, i + (down ? 1 : -1)))])
       e.preventDefault()
       return
     } else if (currentFile && !selected && ((k === 's' && !staged) || (k === 'u' && staged))) {
