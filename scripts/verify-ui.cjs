@@ -245,6 +245,17 @@ async function test() {
         )
         if (name === 'editHook') await page.locator('dialog [data-a=editHook]').first().click()
         if (name === 'editHook') await page.waitForSelector('#writeHook')
+        if (name === 'checkUpdate') await page.waitForSelector('dialog [data-a=copy]')
+        if (name === 'exchange') {
+          await page.waitForSelector('#feed .choice')
+          await page.fill('#feedSearch', 'absent')
+          assert.equal(await page.locator('#feed .choice').count(), 0)
+          await page.fill('#feedSearch', 'polar')
+          await page.selectOption('#feedKind', 'status')
+          assert.equal(await page.locator('#feed .choice').count(), 1)
+          await page.click('#feedWatch')
+          await page.waitForSelector('#feedWatch[aria-pressed=true]')
+        }
         await checkModal('audit-' + theme + '-' + name)
         if (name === 'rewrite') {
           await page.locator('#steps select').first().selectOption('squash')
@@ -578,6 +589,18 @@ async function test() {
     await click('refresh')
     await page.locator('#tabs .tab').nth(2).waitFor()
     assert.equal(await tabCount(), 3)
+    await page.waitForSelector('#tabs .treeHandle')
+    await shot('worktree-tabs')
+    await page.locator('#tabs .treeHandle').click({ button: 'right' })
+    await page.waitForSelector('[data-a=closeFamily]')
+    await page.keyboard.press('Escape')
+    await page.locator('#tabs .tab').nth(0).click({ button: 'right' })
+    await click('closeSiblings')
+    assert.equal(await tabCount(), 1)
+    await page.keyboard.press('Control+Shift+t')
+    await page.waitForFunction(() => tabs.length === 3)
+    await page.locator('#tabs .tab [data-a=open]').first().click()
+    await page.waitForFunction(() => s.name === 'Northwind')
     await g('worktree', 'remove', linked)
     await click('refresh')
     await page.locator('#tabs .tab').nth(2).waitFor({ state: 'detached' })
@@ -738,6 +761,66 @@ async function test() {
     await page.waitForSelector('#menu [data-a=cherries]')
     await page.keyboard.press('Escape')
     console.log('PASS filtered batch staging, keyboard unstage, drag, range comparison, tab and cherry menus')
+    const stackRepo = path.join(dir, 'Stack')
+    await git(dir, ['init', '-b', 'main', stackRepo])
+    const sg = (...args) => git(stackRepo, args)
+    await sg('config', 'user.name', 'Fjord')
+    await sg('config', 'user.email', 'test@example.com')
+    const append = async (file) => {
+      await fs.writeFile(path.join(stackRepo, file), file)
+      await sg('add', '--', file)
+      await sg('commit', '-m', file)
+    }
+    await append('base')
+    for (let i = 1; i <= 3; i++) {
+      await sg('switch', '-c', 'feature/' + i)
+      await append('step' + i)
+    }
+    const oldTip = await sg('rev-parse', 'feature/3')
+    await sg('switch', 'main')
+    await append('advance')
+    await page.evaluate((path) => openRoot('open', path), stackRepo)
+    await page.route('**/api', mockDialogs)
+    await page.locator('#tabs .treeHandle').dragTo(page.locator('#tabs .tab.current'))
+    await page.waitForFunction(
+      () => tabs.indexOf(s.root) < tabs.indexOf(tabs.find((t) => t.endsWith('Clean'))),
+    )
+    await click('prStacks')
+    await page.locator('[data-a=planStack]').last().waitFor()
+    await shot('stack-list')
+    await page.locator('[data-a=planStack]').last().click()
+    await page.waitForSelector('#runStack')
+    await checkModal('stack-plan')
+    await page.click('#runStack')
+    await page.waitForFunction(
+      () => !waiting && document.querySelector('#toast').textContent.includes('스택 재배치 완료'),
+    )
+    assert.notEqual(await sg('rev-parse', 'feature/3'), oldTip)
+    assert.equal(await sg('rev-parse', 'feature/3~3'), await sg('rev-parse', 'main'))
+    await click('prStacks')
+    await page.waitForSelector('[data-a=reverseStack]')
+    page.once('dialog', (d) => d.accept())
+    await click('reverseStack')
+    await page.waitForFunction(
+      () => !waiting && document.querySelector('#toast').textContent.includes('재배치 전으로 되돌렸습니다.'),
+    )
+    assert.equal(await sg('rev-parse', 'feature/3'), oldTip)
+    const account = await page.evaluate(() => {
+      const data = {
+        version: '0.3.0-rc.9',
+        releases: ['v0.3.0-rc.8', 'v0.3.0-rc.10', 'invalid'].map((tagName) => ({
+          tagName,
+          isPrerelease: true,
+        })),
+      }
+      return [
+        availableUpdate(data, false)?.tagName || '',
+        availableUpdate(data, true)?.tagName,
+        compareTags('0.3.0', '0.3.0-rc.10') > 0,
+      ]
+    })
+    assert.deepEqual(account, ['', 'v0.3.0-rc.10', true])
+    console.log('PASS group drag, GitHub stack preview, real local rebase and undo, release channels')
     assert.deepEqual(errors, [])
     console.log('PASS workspace, commit, WIP, diff, highlight, context, settings, files, conflict')
   } finally {

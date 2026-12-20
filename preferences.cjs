@@ -1,6 +1,6 @@
 const fs = require('node:fs'),
   path = require('node:path')
-const keys = ['fjord.prefs', 'fjord.tabs', 'fjordProvider', 'fjordLayout', 'fjordRecent']
+const keys = ['fjord.prefs', 'fjord.tabs', 'fjord.activeTab', 'fjordProvider', 'fjordLayout', 'fjordRecent']
 module.exports = function preferences(ipcMain, origin, folder) {
   const target = path.join(folder, 'workspace.json')
   let cache = {}

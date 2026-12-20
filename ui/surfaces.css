@@ -515,3 +515,129 @@ body.light
   button:is([data-a='discard'], [data-a='deleteBranch'], [data-a='remoteDrop'], [data-a='hard']) {
   color: #a52429;
 }
+
+#tabs .treeTabs {
+  display: flex;
+  align-items: center;
+  height: calc(100% - 6px);
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--hot) 50%, var(--line));
+  border-radius: 6px;
+  padding: 0 2px 0 5px;
+  gap: 2px;
+}
+#tabs .treeTabs .tab:last-child {
+  border-right: 0;
+}
+#tabs .treeTabs .tab.current {
+  border-radius: 3px;
+}
+#tabs .treeHandle {
+  cursor: grab;
+  width: 14px;
+  padding: 0;
+  min-height: 20px;
+  background: radial-gradient(circle, var(--muted) 1.25px, transparent 1.45px) center / 7px 7px;
+}
+#tabs .treeHandle:hover {
+  background-color: var(--sel);
+}
+#tabs .treeHandle:active {
+  cursor: grabbing;
+}
+#tabs .tab {
+  flex: none;
+}
+#tabs .tab [data-a='open'] {
+  max-width: 210px;
+}
+.stackItem {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 14px 16px 14px calc(16px + var(--indent, 0px));
+  overflow-wrap: anywhere;
+}
+.stackItem + .stackItem {
+  border-top: 1px solid var(--line);
+}
+.stackItem > div:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.stackItem > div:last-child {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.stackItem small {
+  max-width: 100%;
+  padding-inline: 9px;
+}
+.stackItem [data-a='inspectPR'] {
+  justify-content: start;
+}
+.stackItem [data-a='planStack'] {
+  color: var(--hot);
+  background: var(--sel);
+}
+.stackItem button {
+  min-height: 32px;
+  max-width: 100%;
+}
+.feedControls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.feedControls input {
+  flex: 1;
+  min-width: 145px;
+}
+.feedControls button,
+.feedControls select {
+  min-height: 34px;
+  background: var(--sel);
+  border-radius: 5px;
+  padding-inline: 12px;
+}
+#feedWatch[aria-pressed='true'] {
+  color: var(--hot);
+}
+#feedStatus {
+  overflow-wrap: anywhere;
+}
+#feed .choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  min-height: 48px;
+}
+#feed .choice small {
+  flex: none;
+  color: var(--muted);
+}
+.feedBadge {
+  color: var(--hot);
+  min-width: 60px;
+}
+dialog > .stackList + p,
+dialog > .stackList + .formActions {
+  margin-top: 18px;
+}
+dialog > .stackList + p {
+  line-height: 1.65;
+}
+#tabs .treeTabs .tab {
+  padding-inline: 6px;
+}
+#tabs .treeTabs .tab button {
+  min-height: 26px;
+}

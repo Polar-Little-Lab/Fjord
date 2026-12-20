@@ -51,6 +51,7 @@ function drawTermTabs() {
     btn('termNew', 'Plus') +
     grow +
     btn('termHide', 'PanelBottom')
+  for (const b of $$('#termTabs [data-a=termTab]')) b.title = termTabs.get(b.dataset.v).root
   for (const [id, item] of termTabs) item.el.hidden = id !== activeTerm
   $('#termTabs .active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const current = termTabs.get(activeTerm)
@@ -95,14 +96,29 @@ async function newTerm(auth = false) {
   drawTermTabs()
   return id
 }
-window.nativeTerminal?.listen((id, text) => termTabs.get(id)?.term.write(text))
+window.nativeTerminal?.listen((id, text, exit) => {
+  const item = termTabs.get(id)
+  if (!item) return
+  item.term.write(text)
+  if (exit) {
+    item.exited = true
+    item.title += ' · 종료'
+    item.term.options.disableStdin = true
+    const b = $$('#termTabs [data-a=termTab]').find((b) => b.dataset.v === id)
+    if (b) b.querySelector('span').textContent = item.title
+  }
+})
 window.addEventListener('resize', () => {
   if (!termPanel.hidden) termTabs.get(activeTerm)?.fit.fit()
 })
 Object.assign(extra, {
   terminal: () => {
     if (!termPanel.hidden) return extra.termHide()
-    if (!termTabs.size) return newTerm()
+    if (termTabs.get(activeTerm)?.root !== s.root || termTabs.get(activeTerm)?.exited) {
+      const match = [...termTabs].reverse().find(([, t]) => t.root === s.root && !t.exited)
+      if (!match) return newTerm()
+      activeTerm = match[0]
+    }
     termPanel.hidden = false
     drawTermTabs()
   },
@@ -116,13 +132,52 @@ Object.assign(extra, {
   },
   termClose: (id) => {
     const item = termTabs.get(id)
-    if (!item || !confirm('터미널 세션을 종료할까요?')) return
+    if (!item || (!item.exited && !confirm('터미널 세션을 종료할까요?'))) return
     nativeTerminal.close(id)
     item.term.dispose()
     item.el.remove()
     termTabs.delete(id)
-    activeTerm = [...termTabs.keys()].at(-1)
-    termPanel.hidden = !termTabs.size
+    if (activeTerm === id) activeTerm = [...termTabs].reverse().find(([, t]) => t.root === s.root)?.[0]
+    termPanel.hidden = !activeTerm
     drawTermTabs()
   },
 })
+
+// Keep the shell attached to its original repository, even after a tab switch.
+function followTerminal(root) {
+  if (termPanel.hidden || termTabs.get(activeTerm)?.root === root) return
+  const match = [...termTabs].reverse().find(([, item]) => item.root === root && !item.exited)
+  if (!match) {
+    termPanel.hidden = true
+    return
+  }
+  activeTerm = match[0]
+  drawTermTabs()
+}
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (!s || dialog.open || waiting || e.isComposing || !e.target.closest('#terminalPanel')) return
+    const mac = e.metaKey && e.altKey && !e.ctrlKey
+    const win = e.ctrlKey && !e.metaKey
+    const ids = [...termTabs.keys()]
+    const i = ids.indexOf(activeTerm)
+    let target, action
+    if ((mac || (win && e.shiftKey)) && e.code === 'KeyN') action = 'termNew'
+    if ((mac || (win && e.shiftKey)) && e.code === 'KeyW') {
+      action = 'termClose'
+      target = activeTerm
+    }
+    if ((mac && e.key === 'ArrowRight') || (win && e.key === 'PageDown')) target = ids[(i + 1) % ids.length]
+    if ((mac && e.key === 'ArrowLeft') || (win && e.key === 'PageUp'))
+      target = ids[(i - 1 + ids.length) % ids.length]
+    if ((mac || (win && e.shiftKey)) && /^Digit[1-9]$/.test(e.code))
+      target = ids[Number(e.code.slice(-1)) - 1]
+    if (action || target) {
+      e.stopImmediatePropagation()
+      e.preventDefault()
+      if (!e.repeat) go(action || 'termTab', target)
+    }
+  },
+  true,
+)

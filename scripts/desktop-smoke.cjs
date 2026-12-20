@@ -59,12 +59,36 @@ async function run() {
     if ((await page.getAttribute('#termGrip', 'aria-valuenow')) !== '43')
       throw Error('terminal resizing failed')
     await page.locator('#termGrip').press('Home')
-    console.log('PASS interactive terminal and keyboard resize')
+    await page.locator('#termGrip').press('Control+Shift+n')
+    await page.locator('[data-a=termTab]').nth(1).waitFor()
+    await page.keyboard.press('Control+PageUp')
+    if (
+      !(await page
+        .locator('[data-a=termTab]')
+        .first()
+        .evaluate((el) => el.classList.contains('active')))
+    )
+      throw Error('terminal switch failed')
+    const second = await mkdtemp(path.join(profile, 'other-'))
+    await git(second, ['init', '-b', 'main'])
+    await page.evaluate((folder) => openRoot('open', folder), second)
+    if (await page.locator('#terminalPanel').isVisible()) throw Error('previous shell still active')
+    await page.locator('#tabs .tab [data-a=open]').first().click()
+    await page.waitForFunction(() => s.name.startsWith('fjord-desktop-'))
+    await page.click('[data-a=terminal]')
+    if ((await page.locator('[data-a=termTab]').count()) !== 2) throw Error('terminal tabs lost')
+    await page.waitForFunction(
+      () =>
+        JSON.parse(window.preferences.read()['fjord.tabs'] || '[]').length === 2 &&
+        JSON.parse(window.preferences.read()['fjord.activeTab'] || '""') === s.root,
+    )
+    console.log('PASS interactive terminal, shortcuts and repository switch')
     await page.waitForFunction(() => JSON.parse(window.preferences.read()['fjord.prefs'] || '{}').restore)
     await app.close()
     app = await launch()
     const again = await app.firstWindow()
     await again.waitForSelector('#scroll', { timeout: 8000 })
+    await again.waitForFunction(() => s.name.startsWith('fjord-desktop-') && tabs.length === 2)
     console.log('PASS desktop session restore')
   } finally {
     await app.close()

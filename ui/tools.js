@@ -14,7 +14,11 @@ function extendMenu(items, a, v) {
       ['hideRef', viewState.hidden.includes(v) ? '다시 표시' : '그래프에서 숨기기', v],
     )
     if (r.type === 'heads')
-      items.push(['track', '추적 브랜치 설정', r.name], ['predict', '병합 충돌 사전 확인', r.name])
+      items.push(
+        ['manualStack', '로컬 스택 재배치…', r.name],
+        ['track', '추적 브랜치 설정', r.name],
+        ['predict', '병합 충돌 사전 확인', r.name],
+      )
     if (r.type === 'remotes')
       items.push(['remoteSwitch', '추적 브랜치로 전환', r.name], ['remoteDrop', '원격 브랜치 삭제', r.name])
     if (r.type === 'tags') items.push(['tagDrop', '원격 태그 삭제', r.name])
@@ -269,6 +273,7 @@ function settings() {
         ['zoom', '화면 배율', (pref.zoom || 100) + '%'],
         ['graphDepth', '처음 불러올 커밋 수', (pref.graphDepth || 2000).toLocaleString() + '개'],
         ['density', '그래프 행 간격', (pref.density || 32) + ' px'],
+        ['toggleTabGroups', '워크트리 탭 자동 그룹화', !pref.noTabGroups],
         ['restoreTabs', '시작 시 탭 복원', !!pref.restore],
         ['toggleWatch', '외부 변경 감지', !pref.noWatch],
         ['fetchInterval', '자동 Fetch', pref.fetch ? pref.fetch + '분마다' : '사용 안 함'],
@@ -339,6 +344,8 @@ function settings() {
       'Fjord 정보',
       [
         ['version', 'Fjord 버전 정보'],
+        ['toggleUpdateCheck', 'GitHub CLI로 하루 한 번 업데이트 확인', !!pref.autoUpdateCheck],
+        ['togglePreview', '업데이트 알림에 사전 배포 포함', !!pref.previewReleases],
         ...(s ? [['checkUpdate', 'GitHub 업데이트 확인']] : []),
         ['diagnostics', '시스템 정보'],
       ],
@@ -423,7 +430,16 @@ function settings() {
     const a = button.dataset.a
     if (a === 'theme') extra.theme()
     else if (a === 'restoreTabs') extra.restoreTabs()
-    else if (a === 'toggleWatch') {
+    else if (a === 'toggleTabGroups') extra.toggleTabGroups()
+    else if (a === 'toggleUpdateCheck') {
+      pref.autoUpdateCheck = !pref.autoUpdateCheck
+      persist()
+      if (pref.autoUpdateCheck) notifyUpdate()
+    } else if (a === 'togglePreview') {
+      pref.previewReleases = !pref.previewReleases
+      pref.lastUpdateCheck = 0
+      persist()
+    } else if (a === 'toggleWatch') {
       pref.noWatch = !pref.noWatch
       observeWorkspace()
       persist()
@@ -530,11 +546,6 @@ const extra = {
   },
   settings,
   conflict,
-  pickTab: () =>
-    options(
-      '저장소 탭',
-      tabs.map((t) => ['open', t, t]),
-    ),
   workspaces: () =>
     options('워크스페이스', [
       ['new', '저장소 열기'],
@@ -776,7 +787,7 @@ const extra = {
   keys: () =>
     simple(
       '키보드 단축키',
-      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + Shift + B   브랜치 전환\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   선택한 파일 추가 / 해제\nCtrl / ⌘ + 클릭   개별 선택\nShift + 클릭   범위 선택\nShift + ↑ / ↓   파일 범위 또는 브랜치 이동\nCtrl / ⌘ + A   현재 목록 전체 선택\nShift + F10   선택 메뉴\nCtrl + Tab / Ctrl + Shift + Tab   다음 / 이전 탭\nCtrl / ⌘ + Shift + H   파일 이력 검색\nCtrl / ⌘ + Shift + M   커밋 메시지 입력\nEsc   메뉴 닫기 / 선택 해제',
+      'Ctrl / ⌘ + T   새 탭\nCtrl / ⌘ + W   탭 닫기\nCtrl / ⌘ + Shift + T   닫은 탭 복원\nCtrl / ⌘ + ,   환경설정\nCtrl / ⌘ + P   작업 검색\nCtrl / ⌘ + Shift + B   브랜치 전환\nCtrl / ⌘ + B   브랜치 생성\nCtrl / ⌘ + L   Fetch\nCtrl / ⌘ + F   검색\nCtrl / ⌘ + J / K   패널 전환\nCtrl / ⌘ + Enter   커밋\nCtrl / ⌘ + Shift + S / U   전체 추가 / 해제\nCtrl / ⌘ + Z / Y   Undo / Redo\nJ / K   커밋 이동\nS / U   선택한 파일 추가 / 해제\nCtrl / ⌘ + 클릭   개별 선택\nShift + 클릭   범위 선택\nShift + ↑ / ↓   파일 범위 또는 브랜치 이동\nCtrl / ⌘ + A   현재 목록 전체 선택\nShift + F10   선택 메뉴\nCtrl + Tab / Ctrl + Shift + Tab   다음 / 이전 탭\nCtrl / ⌘ + Shift + H   파일 이력 검색\nCtrl / ⌘ + Shift + M   커밋 메시지 입력\nEsc   메뉴 닫기 / 선택 해제\n터미널에서 ⌘ + Option / Ctrl + Shift + N, W   세션 추가, 닫기\n⌘ + Option + ← / → 또는 Ctrl + Page Up / Down   세션 전환',
     ),
   allSearch: async () => {
     if (!query.trim()) return toast('검색어를 입력하세요.')
@@ -797,7 +808,9 @@ function startup() {
   if (pref.restore && previous.length) {
     const restore = async () => {
       tabs = previous.slice()
-      for (const path of previous.slice().reverse()) {
+      for (const path of new Set(
+        [readPref('activeTab', ''), ...previous.slice().reverse()].filter((p) => previous.includes(p)),
+      )) {
         try {
           await openRoot('open', path)
           return
@@ -1226,70 +1239,121 @@ function exchangeSettings() {
 async function exchangeView() {
   if (!channelFor()) return exchangeSettings()
   const root = s.root,
-    entries = await api('feed', channelFor())
-  if (root !== s.root) return
+    channel = { ...channelFor() }
   modal(
-    '팀 공유 · ' + channelFor().channel,
+    '팀 공유 · ' + channel.channel,
     '<div class="modalTools">' +
       btn('channelSettings', 'Settings', '채널') +
       btn('sharePatch', 'FileText', '스테이징 패치 공유') +
       btn('shareStatus', 'GitBranch', '작업 상태 공유') +
       btn('shareWorkspace', 'Layers', '그룹 공유') +
-      '</div><p class="dim">선택한 원격 브랜치에서 최근 25건을 읽습니다.</p><div id="feed"></div>',
+      '</div>' +
+      '<div class="feedControls"><input type="search" id="feedSearch" placeholder="제목, 작성자 검색" aria-label="공유 항목 검색"><select id="feedKind" aria-label="항목 종류"><option value="">모든 항목</option><option value="patch">패치</option><option value="status">작업 상태</option><option value="workspace">그룹</option></select><button id="feedRefresh">새로 고침</button><button id="feedWatch" aria-pressed="false">자동 동기화</button></div><p class="dim" role="status" id="feedStatus"></p><div id="feed"></div>',
     true,
   )
-  const feed = $('#feed')
-  const watch = document.createElement('button')
-  watch.textContent = '30초마다 새 항목 확인'
-  feed.before(watch)
-  let interval
-  watch.onclick = () => {
-    if (interval) {
-      clearInterval(interval)
-      interval = null
-      watch.textContent = '30초마다 새 항목 확인'
+  const feed = $('#feed'),
+    watch = $('#feedWatch'),
+    status = $('#feedStatus'),
+    refresh = $('#feedRefresh'),
+    search = $('#feedSearch'),
+    kind = $('#feedKind')
+  let items = [],
+    running = false,
+    interval = null
+  const active = () => dialog.open && feed.isConnected && s?.root === root
+  function stop() {
+    clearInterval(interval)
+    interval = null
+    watch.setAttribute('aria-pressed', 'false')
+    watch.textContent = '자동 동기화'
+  }
+  function draw() {
+    const q = search.value.trim().toLowerCase()
+    const list = items.filter(
+      (item) =>
+        (!kind.value || item.kind === kind.value) &&
+        [item.title, item.author].join(' ').toLowerCase().includes(q),
+    )
+    feed.replaceChildren()
+    if (!list.length)
+      feed.textContent = items.length ? '일치하는 항목이 없습니다.' : '공유된 항목이 없습니다.'
+    for (const item of list) {
+      const b = document.createElement('button')
+      b.className = 'choice'
+      const label = { patch: '패치', status: '작업 상태', workspace: '그룹' }[item.kind]
+      b.innerHTML =
+        '<span class="feedBadge">' +
+        esc(label) +
+        '</span><span class="ell">' +
+        esc(item.title) +
+        '</span>' +
+        grow +
+        '<small>' +
+        esc(item.author) +
+        ' · ' +
+        esc(String(item.date).slice(0, 10)) +
+        '</small>'
+      b.onclick = () => {
+        stop()
+        modal(
+          item.title,
+          '<pre style="max-height:55vh;white-space:pre-wrap">' +
+            esc(item.body) +
+            '</pre><div class="flex formActions">' +
+            btn('exchange', null, '목록으로') +
+            grow +
+            '<button id="saveShared">파일로 저장</button></div>',
+          true,
+        )
+        $('#saveShared').onclick = () =>
+          download(item.body, 'fjord-' + item.id.slice(0, 8) + (item.kind === 'patch' ? '.patch' : '.json'))
+      }
+      feed.append(b)
+    }
+  }
+  async function sync() {
+    if (!active()) {
+      stop()
       return
     }
-    watch.textContent = '자동 확인 중지'
-    interval = setInterval(async () => {
-      if (!dialog.open || !feed.isConnected || s?.root !== root) {
-        clearInterval(interval)
-        return
+    if (running || waiting) return
+    running = refresh.disabled = true
+    status.textContent = '공유 항목을 확인하고 있습니다…'
+    try {
+      const latest = await api('feed', { ...channel, since: items[0]?.id })
+      if (!active()) return
+      if (latest !== null) {
+        items = latest
+        draw()
       }
-      if (waiting) return
-      try {
-        const latest = await api('feed', channelFor())
-        if (latest[0]?.id !== entries[0]?.id && feed.isConnected && dialog.open) {
-          clearInterval(interval)
-          watch.textContent = '새 항목 보기'
-          watch.onclick = () => go('exchange')
-        }
-      } catch {
-        clearInterval(interval)
-        interval = null
-        watch.textContent = '연결 실패 · 다시 확인'
-      }
-    }, 30000)
-  }
-  dialog.addEventListener('close', () => clearInterval(interval), { once: true })
-  if (!entries.length) feed.textContent = '아직 공유된 항목이 없습니다.'
-  for (const item of entries) {
-    const b = document.createElement('button')
-    b.className = 'choice'
-    b.textContent = [item.kind, item.author, item.title, item.date].join(' · ')
-    b.onclick = () => {
-      modal(
-        item.title,
-        '<pre style="max-height:55vh;white-space:pre-wrap">' +
-          esc(item.body) +
-          '</pre><button id="saveShared">파일로 저장</button>',
-        true,
-      )
-      $('#saveShared').onclick = () =>
-        download(item.body, 'fjord-' + item.id.slice(0, 8) + (item.kind === 'patch' ? '.patch' : '.json'))
+      status.textContent =
+        channel.remote + ' · 최근 ' + items.length + '건 · ' + new Date().toLocaleTimeString() + ' 확인'
+    } catch (e) {
+      if (active()) status.textContent = '동기화 실패 · ' + e.message
+    } finally {
+      running = refresh.disabled = false
     }
-    feed.append(b)
   }
+  search.oninput = kind.onchange = draw
+  refresh.onclick = sync
+  watch.onclick = () => {
+    if (interval) return stop()
+    watch.setAttribute('aria-pressed', 'true')
+    watch.textContent = '15초 동기화 중지'
+    interval = setInterval(() => {
+      if (!active()) stop()
+      else if (!document.hidden) sync()
+    }, 15000)
+    sync()
+  }
+  dialog.addEventListener(
+    'close',
+    () => {
+      if (!active()) stop()
+    },
+    { once: true },
+  )
+  await sync()
 }
 function sendEntry(kind, body) {
   if (!body) return toast('공유할 내용이 없습니다.')

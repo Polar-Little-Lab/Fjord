@@ -15,3 +15,4 @@ contextBridge.exposeInMainWorld('workspaceEvents', {
   observe: (root) => ipcRenderer.send('observe-workspace', root),
   listen: (callback) => ipcRenderer.on('workspace-change', (_, root) => callback(root)),
 })
+contextBridge.exposeInMainWorld('openFjordRelease', (tag) => ipcRenderer.invoke('open-fjord-release', tag))

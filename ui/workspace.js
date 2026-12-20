@@ -375,36 +375,6 @@ Object.assign(extra, {
     persist()
     extra.shortcuts()
   },
-  prStacks: async () => {
-    const data = stacked(await api('stacks'))
-    modal(
-      'GitHub · 열린 PR 스택',
-      '<div class="stackList">' +
-        data
-          .map(
-            ({ item: r, depth }) =>
-              '<div class="flex" style="padding-left:' +
-              Math.min(depth * 18, 180) +
-              'px">' +
-              btn('inspectPR', 'GitPullRequest', '#' + r.number + '  ' + r.title, r.number) +
-              grow +
-              '<small>' +
-              esc(r.headRefName + ' → ' + r.baseRefName) +
-              '</small>' +
-              btn(
-                'setBase',
-                'GitBranch',
-                '대상 변경',
-                JSON.stringify([r.number, r.baseRefName, r.headRefName]),
-              ) +
-              '</div>',
-          )
-          .join('') +
-        '</div>' +
-        (data.length ? '' : '<p>열린 PR이 없습니다.</p>'),
-      true,
-    )
-  },
   inspectPR: (v) => hostingView('reviews', v, 'github'),
   setBase: (v) => {
     const [number, base, head] = JSON.parse(v)
@@ -494,30 +464,6 @@ Object.assign(extra, {
       return
     const id = await newTerm(true)
     if (id) nativeTerminal.input(id, cmd + '\r')
-  },
-  checkUpdate: async () => {
-    if (!s)
-      return simple(
-        'Fjord 업데이트',
-        '저장소를 연 후 로그인된 GitHub CLI로 확인하세요.\nhttps://github.com/Polar-Little-Lab/Fjord/releases',
-      )
-    const { version, releases } = await api('updates')
-    modal(
-      '설치 버전 · ' + version,
-      '<p>최근 GitHub Releases</p>' +
-        releases
-          .map(
-            (r) =>
-              '<p>' +
-              esc(r.tagName) +
-              ' · ' +
-              esc(r.publishedAt.slice(0, 10)) +
-              (r.isPrerelease ? ' · 사전 배포' : '') +
-              '</p>',
-          )
-          .join('') +
-        btn('copy', 'Copy', '릴리스 주소 복사', 'https://github.com/Polar-Little-Lab/Fjord/releases'),
-    )
   },
 })
 

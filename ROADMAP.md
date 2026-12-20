@@ -1,4 +1,4 @@
-# GitKraken 비AI 기능 대조표 · 0.3.0-rc.5
+# GitKraken 비AI 기능 대조표 · 0.3.1-dev.6
 
 공식 [브랜치 전환과 드래그](https://help.gitkraken.com/gitkraken-desktop/branching-and-merging/), [검색](https://help.gitkraken.com/gitkraken-desktop/search/), [화면](https://help.gitkraken.com/gitkraken-desktop/interface/), [설정](https://help.gitkraken.com/gitkraken-desktop/preferences/), [키보드 단축키](https://help.gitkraken.com/gitkraken-desktop/keyboard-shortcuts/)와 비교합니다. 구현 열은 코드가 있는 범위이며 모든 경우의 동작을 보장하지 않습니다.
 
@@ -13,10 +13,16 @@
 | 이력 | 다중 Cherry-pick, Revert, Reset, 브랜치·태그, 대화형 리베이스, Reflog, 재시작 후 충돌 reword 재개, 일반 커밋·인덱스 세션 내 최대 20단계 Undo/Redo | 병합 포함 분기 이력 편집 |
 | 충돌 | 양쪽·원본·결과, 블록별 양쪽 선택, 선택 삽입, 파일 단위 해결, 여러 로컬 브랜치 병합 검사, 바이너리·삭제 선택 | 복잡한 이름 변경 및 경로 충돌, 팀 자동 예측 |
 | 확장 | 스태시 이름·개별 복원, 워크트리, 서브모듈 포인터 편집, LFS 추적·잠금, Gitflow 시작·병합·태그·역병합 | LFS 서버별 검증 |
-| 협업 | GitHub·GitLab CLI 기반 목록·생성·댓글·승인·이슈 닫기 및 재개, GitHub PR 스택과 대상 브랜치 변경, 다른 4개 서비스의 목록 조회 | 실계정 검증, 스택 전체 자동 리베이스, 자체 호스팅 환경별 검증 |
-| 팀 | 작업자별 로컬 커밋 집계, Launchpad 검색, 그룹 입출력, 선택한 Git 원격에 패치·상태·그룹 공유, 30초 간격 새 항목 확인, GitHub 조직 조회 | 조직·역할·SSO 관리, 실시간 팀 동기화, 공유 서버 권한과 감사 로그 |
+| 협업 | GitHub·GitLab CLI 기반 목록·생성·댓글·승인·이슈 닫기 및 재개, GitHub PR 스택과 대상 브랜치 변경, 선형 스택 로컬 일괄 재배치 및 복구, 다른 4개 서비스의 목록 조회 | 실계정 검증, 병합이 있는 스택, 원격 일괄 푸시, 자체 호스팅 환경별 검증 |
+| 팀 | 작업자별 로컬 커밋 집계, Launchpad 검색, 그룹 입출력, 선택한 Git 원격에 패치·상태·그룹 공유, 15초 간격 변경 확인과 목록 갱신, GitHub 조직 조회 | 조직·역할·SSO 관리, 실시간 팀 동기화, 공유 서버 권한과 감사 로그 |
 | 도구 | 터미널 탭·셸 선택·높이 저장, 명령 검색, 테마·배율·작성자 프로필, 한국어와 주 화면 영어, 추가 단축키, CLI 인증 명령 연결 및 CLI 설정 프로필, Windows의 WSL 경로 변환, 커밋 링크 붙여넣기, 키보드 메뉴 탐색 | OS 링크 등록, 전송 계정 분리, 전체 번역·키맵·접근성 |
-| 배포 | 잠금 파일, 네이티브 앱 디렉터리 빌드·실행 검사, 설치 파일 생성 및 macOS 서명·공증 파이프라인, GitHub 릴리스 수동 확인 | Windows 서명·자동 업데이트 및 장시간 사용성 검증 |
+| 배포 | 잠금 파일, 네이티브 앱 디렉터리 빌드·실행 검사, 설치 파일 생성 및 macOS 서명·공증 파이프라인, GitHub 릴리스 수동 및 선택적 일일 확인 | Windows 서명·자동 설치 및 장시간 사용성 검증 |
+
+## 개발판 화면과 동작 검토
+
+- GitKraken 공식 [탭 그룹 화면](https://help.gitkraken.com/wp-content/uploads/gkd-worktree-tab-groups-01-v4@2x.png), [탭과 워크트리 안내](https://help.gitkraken.com/gitkraken-desktop/interface/), [PR 스택 릴리스 노트](https://help.gitkraken.com/gitkraken-desktop/current/)와 대조했습니다. 그룹 닫기·복원과 드래그, 활성 탭 재시작 복원, 저장소별 터미널 선택을 검사합니다.
+- GitHub 응답은 테스트 데이터로 대체하며 재배치와 복구는 실제 임시 Git 저장소에서 수행합니다. 선형 작업 브랜치는 최대 50개입니다. 다른 워크트리에서 사용 중이면 중단합니다. 각 브랜치의 커밋 수를 확인한 다음 하나의 Git 참조 트랜잭션으로 반영합니다. 원래 커밋은 refs/fjord/backups/stack-* 아래에 로컬로 남습니다. 일반 그래프와 검색에서는 숨깁니다.
+- 팀 공유는 Git 원격을 주기적으로 조회합니다. 서버 푸시, 자체 OAuth, 조직 인증 관리, 설치 파일 자동 교체는 지원하지 않습니다.
 
 ## RC5 화면과 동작 검토
 

@@ -170,21 +170,6 @@ Object.assign(extra, {
     const [name, mode, rule] = JSON.parse(value)
     return change('ignore', { name, mode }, rule + ' 규칙을 .gitignore에 추가할까요?')
   },
-  closeOthers: async (path) => {
-    if (!tabs.includes(path)) return
-    if (s?.root !== path) await openRoot('open', path)
-    if (s?.root === path) {
-      tabs = [path]
-      render()
-    }
-  },
-  closeRight: async (path) => {
-    const i = tabs.indexOf(path)
-    if (i < 0) return
-    if (s && tabs.indexOf(s.root) > i) await openRoot('open', path)
-    tabs = tabs.slice(0, i + 1)
-    render()
-  },
 })
 function consume(e) {
   e.preventDefault()
@@ -239,6 +224,9 @@ document.addEventListener(
       popup(
         [
           ['close', '닫기', path],
+          tabSet(path).length > 1 && ['closeFamily', '워크트리 그룹 닫기', path],
+          tabSet(path).length > 1 && ['closeSiblings', '그룹에서 다른 탭 닫기', path],
+          recentClosures.length && ['reopenTabs', '최근 닫은 탭 다시 열기'],
           tabs.length > 1 && ['closeOthers', '다른 탭 닫기', path],
           tabs.at(-1) !== path && ['closeRight', '오른쪽 탭 닫기', path],
           ['copy', '저장소 경로 복사', path],

@@ -1,0 +1,142 @@
+'use strict'
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { randomUUID } = require('node:crypto')
+const last = new Map()
+module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
+  const checkedOut = async () =>
+    new Set(
+      (await g('worktree', 'list', '--porcelain', '-z'))
+        .split('\0')
+        .filter((v) => v.startsWith('branch refs/heads/'))
+        .map((v) => v.slice(18)),
+    )
+  async function available(rows) {
+    const busy = await checkedOut()
+    for (const row of rows)
+      check(
+        !busy.has(row.name),
+        row.name + ' 브랜치가 워크트리에서 열려 있습니다. 기준 브랜치로 전환한 뒤 다시 시도하세요.',
+      )
+  }
+  async function publish(plan, undo = false) {
+    const { base, tip, rows, backup } = plan
+    await available(rows)
+    const commands = ['start']
+    if (!undo) commands.push('verify refs/heads/' + base + ' ' + tip)
+    for (const { name, old, next } of rows) {
+      if (undo) commands.push('update refs/heads/' + name + ' ' + old + ' ' + next)
+      else {
+        commands.push('create ' + backup + '/' + name + ' ' + old)
+        commands.push('update refs/heads/' + name + ' ' + next + ' ' + old)
+      }
+    }
+    await git(
+      root,
+      ['update-ref', '-m', undo ? 'Fjord undo stack' : 'Fjord restack', '--stdin'],
+      commands.concat('prepare', 'commit', '').join('\n'),
+    )
+  }
+  if (d.op === 'stackUndoInfo') return last.get(root) || null
+  if (d.op === 'stackUndo') {
+    const plan = last.get(root)
+    check(plan && plan.backup === d.backup, '되돌릴 스택이 없습니다.')
+    await publish(plan, true)
+    last.delete(root)
+    return true
+  }
+  check(
+    Array.isArray(d.chain) &&
+      d.chain.length >= 2 &&
+      d.chain.length <= 51 &&
+      new Set(d.chain).size === d.chain.length,
+    '중복 없이 기준 브랜치와 작업 브랜치 1~50개를 선택하세요.',
+  )
+  const heads = []
+  for (const name of d.chain) {
+    await g('check-ref-format', 'refs/heads/' + ref(name))
+    heads.push(hash((await g('rev-parse', '--verify', 'refs/heads/' + name)).trim()))
+  }
+  const rows = []
+  for (let i = 1; i < heads.length; i++) {
+    const name = d.chain[i],
+      old = heads[i],
+      parent = heads[i - 1]
+    const forks = (await g('merge-base', '--all', parent, old)).trim().split('\n')
+    check(forks.length === 1, '공통 조상이 여러 개인 브랜치입니다.')
+    const fork = hash(forks[0])
+    const range = fork + '..' + old
+    check(
+      !(await g('rev-list', '--merges', '-1', range)).trim(),
+      name + '에 병합 커밋이 있어 자동 재배치를 중단했습니다.',
+    )
+    const count = Number((await g('rev-list', '--count', range)).trim())
+    check(count > 0, name + '에 독립된 커밋이 없습니다.')
+    rows.push({ name, old, parent, fork, count })
+  }
+  const plan = { base: d.chain[0], tip: heads[0], rows }
+  if (d.op === 'stackPlan') return plan
+  check(
+    d.op === 'restack' && JSON.stringify(d.heads) === JSON.stringify(heads),
+    '브랜치가 바뀌었습니다. 계획을 다시 확인하세요.',
+  )
+  await available(rows)
+  check(
+    rows.some((r) => r.fork !== r.parent),
+    '이미 순서대로 연결된 스택입니다.',
+  )
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-stack-'))
+  const tree = path.join(temp, 'work')
+  let added = false
+  try {
+    await g('worktree', 'add', '--detach', tree, plan.tip)
+    added = true
+    let target = plan.tip
+    for (const r of rows) {
+      if (target === r.fork) r.next = r.old
+      else {
+        try {
+          await git(
+            tree,
+            [
+              '-c',
+              'rebase.updateRefs=false',
+              '-c',
+              'rebase.autoStash=false',
+              '-c',
+              'rerere.enabled=false',
+              'rebase',
+              '--no-rebase-merges',
+              '--no-fork-point',
+              '--reapply-cherry-picks',
+              '--empty=keep',
+              '--onto',
+              target,
+              r.fork,
+              r.old,
+            ],
+            '',
+            [0],
+            { GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true' },
+          )
+        } catch (e) {
+          throw Error(r.name + ' 재배치 실패 · 기존 브랜치를 유지했습니다.\n' + e.message)
+        }
+        r.next = hash((await git(tree, ['rev-parse', 'HEAD'])).trim())
+        check(
+          Number((await g('rev-list', '--count', target + '..' + r.next)).trim()) === r.count,
+          '커밋 수가 달라져 중단했습니다.',
+        )
+      }
+      target = r.next
+    }
+  } finally {
+    if (added) await g('worktree', 'remove', '--force', tree)
+    await fs.rm(temp, { recursive: true, force: true, maxRetries: 4 })
+  }
+  plan.backup = 'refs/fjord/backups/stack-' + randomUUID()
+  await publish(plan)
+  last.set(root, plan)
+  return plan
+}

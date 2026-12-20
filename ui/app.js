@@ -175,6 +175,7 @@ async function openRoot(op = 'open', root) {
   commitAnchor = ''
   viewState = { hidden: [], solo: '' }
   s = r
+  if (typeof followTerminal === 'function') followTerminal(s.root)
   if (typeof fileQuery !== 'undefined') fileQuery = ''
   query = filter = selected = ''
   limit = d.limit
@@ -230,6 +231,7 @@ async function change(op, data = {}, prompt) {
       hunk: data.cached ? '선택 변경 스테이징 해제' : '선택 변경 스테이징 완료',
       stashFilesSelected: '선택한 파일을 보관했습니다.',
       ignore: '무시 규칙을 추가했습니다.',
+      stackUndo: '재배치 전으로 되돌렸습니다.',
       stage: '스테이징 완료',
       unstage: '스테이징 해제',
       cherries: 'Cherry-pick 완료',
@@ -238,6 +240,7 @@ async function change(op, data = {}, prompt) {
 }
 function render() {
   if (s && typeof syncTreeGroup === 'function') syncTreeGroup()
+  if (typeof collectTabs === 'function') collectTabs()
   document.body.classList.toggle('home', !s)
   document.title = (s ? s.name + ' · ' : '') + 'Fjord'
   $('#tabs').innerHTML =
@@ -262,6 +265,7 @@ function render() {
     grow +
     (s ? btn('pickTab', 'ChevronDown') : btn('settings', 'Settings'))
   if (typeof onDraw === 'function') onDraw()
+  if (typeof decorateTabs === 'function') decorateTabs()
   if (!s) {
     repositoryHome()
     $('#repoSearch').focus?.()
@@ -1033,6 +1037,7 @@ const commands = [
   ['new', '저장소 열기'],
   ['clone', '저장소 복제'],
   ['init', '새 저장소'],
+  ['reopenTabs', '최근 닫은 탭 다시 열기'],
   ['branch', '브랜치 생성'],
   ['branchPicker', '브랜치 전환'],
   ['tag', '태그 생성'],
@@ -1112,12 +1117,7 @@ async function act(a, v = '', x, y) {
   }
   if (a === 'open' || a === 'new') return openRoot('open', v)
   if (['clone', 'init'].includes(a)) return openRoot(a)
-  if (a === 'close') {
-    tabs = tabs.filter((r) => r !== v)
-    if (s?.root !== v) return render()
-    if (tabs.length) return openRoot('open', tabs.at(-1))
-    return act('home')
-  }
+  if (a === 'close' && tabs.includes(v)) return closeTabs([v])
   if (a === 'split') {
     const prev = $('.split')
     if (prev) prev.remove()

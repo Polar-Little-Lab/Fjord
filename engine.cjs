@@ -133,6 +133,7 @@ async function state(root, limit = 400) {
       readChanges(g),
       g(
         'log',
+        '--exclude=refs/fjord/backups/*',
         '--all',
         ...(head ? ['HEAD'] : []),
         '--topo-order',
@@ -286,6 +287,11 @@ async function run(root, d, job) {
         env,
       )
     }
+    case 'stackPlan':
+    case 'stackUndoInfo':
+    case 'stackUndo':
+    case 'restack':
+      return require('./restack.cjs')(root, d, { g, git, check, hash, ref })
     case 'account':
     case 'stacks':
     case 'changeBase':

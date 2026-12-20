@@ -139,6 +139,8 @@ test('shared feed on a bare remote preserves local HEAD and index', async (t) =>
     (await cmd('feed', c)).map((i) => i.body),
     ['workspace', 'patch', 'status'],
   )
+  const latest = (await cmd('feed', c))[0].id
+  assert.equal(await cmd('feed', { ...c, since: latest }), null)
   assert.equal(await g('rev-parse', 'HEAD'), initial)
   assert.equal(await g('status', '--porcelain'), '')
   await assert.rejects(cmd('sendEntry', { ...c, channel: '../main' }))
@@ -486,3 +488,61 @@ for (const encoding of ['utf16le', 'utf16be'])
     assert.deepEqual(await index(), encode(after))
     assert.deepEqual(await fs.readFile(path.join(root, name)), encode(after))
   })
+
+async function stackExample(t, conflict = false) {
+  const ctx = await setup(t)
+  const { root, g, cmd, name } = ctx
+  async function commit(file, text) {
+    await fs.writeFile(path.join(root, file), text)
+    await g('add', file)
+    await g('commit', '-m', text)
+  }
+  await g('switch', '-c', 'topic/first')
+  await commit('one', 'first')
+  await g('switch', '-c', 'topic/second')
+  await commit(conflict ? name : 'two', 'second')
+  await g('switch', 'main')
+  await commit(name, 'advance')
+  const chain = ['main', 'topic/first', 'topic/second']
+  const tips = async () => Promise.all(chain.map(async (name) => (await g('rev-parse', name)).trim()))
+  const heads = await tips()
+  return { ...ctx, chain, tips, heads }
+}
+test('restack updates dependent branches together and reverses them without touching local edits', async (t) => {
+  const { g, root, cmd, name, chain, tips, heads } = await stackExample(t)
+  await fs.writeFile(path.join(root, name), 'local work')
+  await g('add', name)
+  const plan = await cmd('stackPlan', { chain })
+  assert.deepEqual(
+    plan.rows.map((r) => r.count),
+    [1, 1],
+  )
+  await assert.rejects(cmd('restack', { chain, heads: heads.slice(1) }))
+  const { backup } = await cmd('restack', { chain, heads })
+  const after = await tips()
+  assert.notEqual(after[2], heads[2])
+  assert.equal(
+    (await state(root)).log.some((c) => c.id === heads[2]),
+    false,
+  )
+  assert.equal((await g('rev-parse', chain[2] + '^')).trim(), after[1])
+  assert.equal((await g('rev-parse', chain[1] + '^')).trim(), heads[0])
+  assert.equal((await g('rev-parse', backup + '/' + chain[1])).trim(), heads[1])
+  assert.equal(await g('show', ':' + name), 'local work')
+  await cmd('stackUndo', { backup })
+  assert.deepEqual(await tips(), heads)
+  assert.equal(await cmd('stackUndoInfo'), null)
+})
+test('restack conflict, checked out branches and stale undo cannot partially move a stack', async (t) => {
+  const { g, cmd, chain, tips, heads } = await stackExample(t, true)
+  await g('switch', chain[1])
+  await assert.rejects(cmd('restack', { chain, heads }), /워크트리/)
+  await g('switch', 'main')
+  await assert.rejects(cmd('restack', { chain, heads }), /second/)
+  assert.deepEqual(await tips(), heads)
+  assert.equal((await g('worktree', 'list')).trim().split('\n').length, 1)
+  const { backup } = await cmd('restack', { chain: chain.slice(0, 2), heads: heads.slice(0, 2) })
+  await g('branch', '-f', chain[1], heads[2])
+  await assert.rejects(cmd('stackUndo', { backup }))
+  assert.equal((await tips())[1], heads[2])
+})

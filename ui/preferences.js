@@ -1,5 +1,5 @@
 if (window.preferences) {
-  const keys = ['fjord.prefs', 'fjord.tabs', 'fjordProvider', 'fjordLayout', 'fjordRecent']
+  const keys = ['fjord.prefs', 'fjord.tabs', 'fjord.activeTab', 'fjordProvider', 'fjordLayout', 'fjordRecent']
   for (const [k, v] of Object.entries(window.preferences.read()))
     if (keys.includes(k)) localStorage.setItem(k, v)
   let previous = ''

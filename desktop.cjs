@@ -22,6 +22,19 @@ app.whenReady().then(async () => {
         })
       ).response === 1,
   )
+  ipcMain.handle('open-fjord-release', (event, tag) => {
+    if (
+      !event.senderFrame ||
+      event.senderFrame !== event.sender.mainFrame ||
+      event.senderFrame.url !== origin + '/'
+    )
+      return
+    if (typeof tag !== 'string' || (tag && !/^v?\d+\.\d+\.\d+(?:-(?:dev|alpha|beta|rc)\.\d+)?$/.test(tag)))
+      return
+    return require('electron').shell.openExternal(
+      'https://github.com/Polar-Little-Lab/Fjord/releases' + (tag ? '/tag/' + tag : ''),
+    )
+  })
   const active = new Map()
   ipcMain.on('observe-workspace', (event, root) => {
     const owner = event.sender

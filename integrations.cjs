@@ -30,7 +30,7 @@ function command(d) {
         'Polar-Little-Lab/Fjord',
         '--exclude-drafts',
         '--limit',
-        '8',
+        '50',
         '--json',
         'tagName,isPrerelease,publishedAt',
       ]
