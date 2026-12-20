@@ -28,6 +28,15 @@ async function run() {
     await page.click('dialog .primary')
     await page.waitForSelector('#scroll')
     console.log('PASS Electron opened repository')
+    await page.evaluate(() =>
+      window.workspaceEvents.listen(() => {
+        window.eventSeen = true
+      }),
+    )
+    await require('node:fs/promises').writeFile(path.join(root, 'event.txt'), 'hello')
+    await page.waitForFunction(() => window.eventSeen)
+    await page.waitForSelector('[data-a=working][data-v="event.txt"]')
+    console.log('PASS native workspace notification')
     await page.locator('[data-a=settings]').first().click()
     await page.locator('[data-a=restoreTabs]').click()
     await page.waitForSelector('dialog [data-a=restoreTabs][aria-checked=true]')

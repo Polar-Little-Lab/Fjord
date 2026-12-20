@@ -520,6 +520,7 @@ Object.assign(extra, {
 Object.assign(extra, {
   toggleWatch: () => {
     pref.noWatch = !pref.noWatch
+    observeWorkspace()
     persist()
     settings()
   },
@@ -578,6 +579,10 @@ async function checkWorkspace() {
     checking = false
   }
 }
+window.workspaceEvents?.listen((root) => {
+  if (root === s?.root) checkWorkspace()
+})
+observeWorkspace()
 window.addEventListener('focus', checkWorkspace)
 setInterval(checkWorkspace, 6000)
 

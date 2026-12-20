@@ -1068,3 +1068,51 @@ dialog:has(.settingsGrid) > .flex:first-child {
     padding: 18px;
   }
 }
+nav .tool {
+  position: relative;
+}
+nav .syncCount {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  min-width: 16px;
+  line-height: 16px;
+  padding: 0 4px;
+  background: var(--accent);
+  color: white;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 10px;
+}
+footer [data-a='deepen'] {
+  color: var(--hot);
+  margin-left: 8px;
+}
+.repoState {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  max-width: 40%;
+}
+.repoState small {
+  margin-left: 8px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.manageTitle button {
+  min-height: 34px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  background: var(--bar-bg);
+}
+.manageTitle button:hover {
+  border-color: var(--hot);
+}
+@media (max-width: 1100px) {
+  .repoState small,
+  .repoState + .opened {
+    display: none;
+  }
+}

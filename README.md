@@ -1,12 +1,16 @@
 # Fjord
 
-Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC2](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.2)이며 main은 **0.3.1-dev.3**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
+Windows · macOS · Linux용 Git 데스크톱 클라이언트. 실기기 검증판은 [0.3.0 RC3](https://github.com/Polar-Little-Lab/Fjord/releases/tag/v0.3.0-rc.3)이며 main은 **0.3.0-rc.3**입니다. GitKraken Desktop의 공개 화면을 참고해 별도 구현했습니다. AI 기능은 포함하지 않습니다.
 
 ![커밋 그래프와 작업 패널](docs/workspace.png)
 
 [파일 트리](docs/tree.png) · [라이트 테마](docs/light.png) · [비교 기준과 검증 범위](ROADMAP.md)
 
-## main 개발판
+## RC3 변경 사항
+
+- 상단 저장소 이름을 누르면 저장소 관리가 열립니다. 그룹을 만들고 이름을 바꾸거나 저장소를 추가·제외할 수 있습니다. 브랜치 검색과 변경 수는 이번 실행 중 마지막으로 확인한 상태를 사용합니다.
+- Pull과 Push에 로컬 추적 참조 기준으로 받을 커밋과 보낼 커밋 수가 표시됩니다. 얕은 복제에서는 Pull 메뉴에서 깊이를 늘리거나 전체 이력을 받습니다.
+- 데스크톱에서 활성 저장소를 감시하며 6초 주기 확인도 유지합니다. Linux 하위 경로는 주기 확인을 사용합니다. 비교 중에는 새로 고침 버튼을 강조합니다.
 
 - `Ctrl/⌘ + ,`로 환경설정을 열고 전체 범주에서 검색할 수 있습니다. 방향키로 항목을 이동하고 Space로 스위치를 전환합니다.
 
@@ -77,4 +81,4 @@ Linux에서 node-pty를 빌드하려면 Python 3, make, C++ 컴파일러가 필�
 - `npm run test:desktop` — 설치한 Electron에서 저장소 열기·터미널·재시작 복원을 검사합니다. FJORD_BINARY로 패키징된 실행 파일을 지정할 수 있습니다.
 - [CI 실행 내역](https://github.com/Polar-Little-Lab/Fjord/actions) · [남은 구현과 검증](ROADMAP.md) · [아이콘 라이선스](LICENSE-lucide)
 
-실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC2 배포 절차와 검증 항목](RC2.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.
+실제 사용자 계정에서 외부 서비스 게시·인증을 검증하지 않았습니다. [RC3 배포 절차와 검증 항목](RC3.md)을 확인하세요. 파일 편집·폐기·충돌 해결 시 사용자 홈의 .fjord/backups에 이전 텍스트가 평문으로 유지됩니다. 설정의 파일 복구본 메뉴에서 삭제할 수 있습니다.

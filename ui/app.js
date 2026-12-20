@@ -256,6 +256,7 @@ function render() {
     $('#repoSearch').focus?.()
     return
   }
+  repoStatus.set(s.root, { branch: s.branch, changes: s.changes.length })
   const combo = (a, label, k, t) =>
     '<button class="combo" data-a="' +
     a +
@@ -271,7 +272,7 @@ function render() {
   const tool = (a, k, t) => btn(a, k, t, '', 'tool')
   $('nav').innerHTML =
     btn('workspaces', 'LayoutGrid') +
-    combo('pickTab', '저장소', 'FolderGit2', s.name) +
+    combo('homeSection', '저장소', 'FolderGit2', s.name) +
     combo('branches', '현재 브랜치', 'GitBranch', s.branch) +
     sep +
     grow +
@@ -290,6 +291,16 @@ function render() {
     btn('palette', 'Command') +
     btn('search', 'Search') +
     btn('settings', 'Settings')
+  for (const [action, count, label] of [
+    ['push', s.ahead, '보낼 커밋'],
+    ['pull', s.behind, '받을 커밋'],
+  ]) {
+    if (!count) continue
+    const tool = $('nav [data-a=' + action + ']')
+    tool.innerHTML += '<small class="syncCount">' + (count > 99 ? '99+' : count) + '</small>'
+    tool.title += ' · ' + label + ' ' + count + '개 (마지막 Fetch 기준)'
+    tool.setAttribute('aria-label', tool.title)
+  }
   if (s.history)
     for (const action of ['undo', 'redo']) {
       const b = $('nav [data-a=' + action + ']')
@@ -300,6 +311,7 @@ function render() {
     btn('left', 'PanelLeft') +
     icon('GitBranch', 13) +
     esc(s.upstream) +
+    (s.shallow ? btn('deepen', 'History', '얕은 복제 · 이력 추가') : '') +
     sep +
     icon('FilePen', 13) +
     ' ' +
@@ -975,7 +987,7 @@ async function act(a, v = '', x, y) {
   if (a === 'palette') return palette()
   if (a === 'home' || a === 'homeSection') {
     if (s) returnTab = s.root
-    homeSection = a === 'home' ? 'new' : v
+    homeSection = a === 'home' ? 'new' : v || 'all'
     homeQuery = ''
     $('nav').innerHTML = ''
     if ($('#terminalPanel')) $('#terminalPanel').hidden = true
@@ -1116,6 +1128,12 @@ async function act(a, v = '', x, y) {
     return popup(
       [
         ['fetch', 'Fetch All'],
+        ...(s.shallow
+          ? [
+              ['deepen', '이전 이력 더 받기'],
+              ['unshallow', '전체 이력 받기'],
+            ]
+          : []),
         ['ff-only', 'Fast-forward only'],
         ['no-rebase', 'Merge'],
         ['pullRebase', 'Rebase'],
@@ -1240,6 +1258,21 @@ async function act(a, v = '', x, y) {
       { value: commitText(), amend: $('#amend').checked },
       $('#amend').checked ? '마지막 커밋을 교체할까요?' : null,
     )
+  if (a === 'deepen' || a === 'unshallow') {
+    if (!s.remotes.length) return toast('먼저 원격 저장소를 추가하세요.')
+    const fields = [['name', '원격 저장소', s.remotes.includes('origin') ? 'origin' : s.remotes[0]]]
+    if (a === 'deepen') fields.push(['depth', '추가로 받을 깊이', 100, 'number'])
+    const data = await form(a === 'deepen' ? '이전 이력 더 받기' : '전체 이력 받기', fields, '가져오기')
+    if (data)
+      return change(
+        'fetch',
+        { ...data, mode: a },
+        a === 'unshallow'
+          ? '전체 이력을 받으면 시간과 디스크 공간이 많이 필요할 수 있습니다. 진행할까요?'
+          : null,
+      )
+    return
+  }
   if (['fetch', 'push'].includes(a)) {
     if (a === 'push' && !s.upstream.includes('...')) {
       const d = await form('첫 Push', [['name', '원격 이름', s.remotes[0]]])

@@ -102,33 +102,56 @@ function readChanges(g) {
 function fingerprint(...parts) {
   return require('node:crypto').createHash('sha256').update(JSON.stringify(parts)).digest('hex')
 }
+async function workspaceStamp(root, refs, raw, trees) {
+  // Include index blob IDs and worktree metadata even when porcelain flags stay unchanged.
+  const paths = split(raw)
+    .filter((line) => line[1] !== ' ')
+    .map((line) => line.slice(3))
+  const stamps = []
+  for (let i = 0; i < paths.length; i += 32) {
+    stamps.push(
+      ...(await Promise.all(
+        paths.slice(i, i + 32).map(async (name) => {
+          const st = await fs.lstat(path.join(root, name), { bigint: true }).catch(() => null)
+          return st ? [String(st.size), String(st.mtimeNs), String(st.ctimeNs)] : null
+        }),
+      )),
+    )
+  }
+  const index = raw
+    ? await git(root, ['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '-z', '--'])
+    : ''
+  return fingerprint(refs, raw, trees, stamps, index)
+}
 async function state(root, limit = 400) {
   const g = (...args) => git(root, args)
   const head = (await git(root, ['rev-parse', '-q', '--verify', 'HEAD'], '', [0, 1])).trim()
-  const [branch, refs, raw, log, stash, trees, remotes, upstream, modules, undo, dir] = await Promise.all([
-    git(root, ['symbolic-ref', '-q', '--short', 'HEAD'], '', [0, 1]),
-    readRefs(g),
-    readChanges(g),
-    g(
-      'log',
-      '--all',
-      ...(head ? ['HEAD'] : []),
-      '--topo-order',
-      '--max-count=' + Math.min(30000, Number(limit) || 400),
-      '--format=%H%x00%P%x00%an%x00%at%x00%s',
-    ),
-    g('stash', 'list', '--format=%gd%x00%gs'),
-    g('worktree', 'list', '--porcelain', '-z'),
-    g('remote'),
-    g('status', '-sb', '-uno', '--porcelain=v1'),
-    g('ls-files', '--stage').then((s) =>
-      list(s)
-        .filter((l) => l.startsWith('160000 '))
-        .map((l) => l.split('\t')[1]),
-    ),
-    head ? g('reflog', '-50', '--format=%H%x00%gs') : '',
-    g('rev-parse', '--absolute-git-dir'),
-  ])
+  const [branch, refs, raw, log, stash, trees, remotes, upstream, modules, undo, dir, shallow] =
+    await Promise.all([
+      git(root, ['symbolic-ref', '-q', '--short', 'HEAD'], '', [0, 1]),
+      readRefs(g),
+      readChanges(g),
+      g(
+        'log',
+        '--all',
+        ...(head ? ['HEAD'] : []),
+        '--topo-order',
+        '--max-count=' + Math.min(30000, Number(limit) || 400),
+        '--format=%H%x00%P%x00%an%x00%at%x00%s',
+      ),
+      g('stash', 'list', '--format=%gd%x00%gs'),
+      g('worktree', 'list', '--porcelain', '-z'),
+      g('remote'),
+      g('status', '-sb', '-uno', '--porcelain=v1'),
+      g('ls-files', '--stage').then((s) =>
+        list(s)
+          .filter((l) => l.startsWith('160000 '))
+          .map((l) => l.split('\t')[1]),
+      ),
+      head ? g('reflog', '-50', '--format=%H%x00%gs') : '',
+      g('rev-parse', '--absolute-git-dir'),
+      g('rev-parse', '--is-shallow-repository'),
+    ])
   const progress = []
   for (const [marker, operation] of Object.entries({
     'rebase-merge': 'rebase',
@@ -141,7 +164,10 @@ async function state(root, limit = 400) {
   }
   return {
     root,
-    snapshot: fingerprint(refs, raw, trees),
+    snapshot: await workspaceStamp(root, refs, raw, trees),
+    shallow: shallow.trim() === 'true',
+    ahead: Number(upstream.match(/\[ahead (\d+)/)?.[1] || 0),
+    behind: Number(upstream.match(/(?:\[|, )behind (\d+)/)?.[1] || 0),
     history: require('./undo.cjs').availability(root),
     name: path.basename(root),
     head,
@@ -195,7 +221,8 @@ async function run(root, d, job) {
   }
   switch (op) {
     case 'snapshot':
-      return fingerprint(
+      return workspaceStamp(
+        root,
         ...(await Promise.all([readRefs(g), readChanges(g), g('worktree', 'list', '--porcelain', '-z')])),
       )
     case 'plan':
@@ -374,6 +401,20 @@ async function run(root, d, job) {
       }
       return g('-c', 'core.editor=true', n, '--' + mode)
     case 'fetch':
+      if (d.mode === 'deepen' || d.mode === 'unshallow') {
+        check(
+          (await g('rev-parse', '--is-shallow-repository')).trim() === 'true',
+          '이미 전체 이력이 있습니다.',
+        )
+        check(list(await g('remote')).includes(n) && !n.startsWith('-'), '원격 저장소를 확인하세요.')
+        const amount = Number(d.depth)
+        if (d.mode === 'deepen')
+          check(
+            Number.isSafeInteger(amount) && amount > 0 && amount <= 100000,
+            '1~100000 사이의 정수를 입력하세요.',
+          )
+        return network('fetch', '--progress', d.mode === 'deepen' ? '--deepen=' + amount : '--unshallow', n)
+      }
       return network('fetch', '--progress', '--all', '--prune')
     case 'pull':
       check(['ff-only', 'rebase', 'no-rebase'].includes(mode))

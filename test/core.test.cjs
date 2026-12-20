@@ -219,3 +219,46 @@ test('undo refuses remote commits and merge commits', async (t) => {
   await cmd('commit', { value: 'merge' })
   await assert.rejects(cmd('undo'))
 })
+test('watch detects new edits and staged revisions without status changes', async (t) => {
+  const { cmd, first, write, name } = await example(t)
+  await first()
+  await write('edit')
+  const a = await cmd('snapshot')
+  await write('second edit')
+  assert.notEqual(await cmd('snapshot'), a)
+  await cmd('stage', { name })
+  const b = await cmd('snapshot')
+  await write('third edit')
+  await cmd('stage', { name })
+  assert.notEqual(await cmd('snapshot'), b)
+})
+test('shallow clones can deepen, fetch full history and show tracking divergence', async (t) => {
+  const { root, dir, first, g } = await example(t)
+  await first()
+  for (let i = 0; i < 3; i++) await g('commit', '--allow-empty', '-m', 'next')
+  const target = path.join(dir, 'clone')
+  await git(dir, ['clone', '--depth=1', require('node:url').pathToFileURL(root).href, target])
+  const fetch = (mode, depth, name = 'origin') => run(target, { op: 'fetch', mode, depth, name })
+  assert.equal((await state(target)).shallow, true)
+  await assert.rejects(fetch('deepen', 0))
+  await assert.rejects(fetch('unshallow', null, '--all'))
+  await fetch('deepen', 1)
+  assert.equal((await state(target)).log.length, 2)
+  await fetch('unshallow')
+  assert.equal((await state(target)).shallow, false)
+  assert.equal((await state(target)).log.length, 4)
+  await g('commit', '--allow-empty', '-m', 'remote')
+  await git(target, [
+    '-c',
+    'user.name=test',
+    '-c',
+    'user.email=test@example.org',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'local',
+  ])
+  await fetch()
+  const st = await state(target)
+  assert.deepEqual([st.ahead, st.behind], [1, 1])
+})

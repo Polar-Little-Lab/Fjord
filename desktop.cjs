@@ -22,6 +22,44 @@ app.whenReady().then(async () => {
         })
       ).response === 1,
   )
+  const active = new Map()
+  ipcMain.on('observe-workspace', (event, root) => {
+    const owner = event.sender
+    if (!event.senderFrame || event.senderFrame !== owner.mainFrame || event.senderFrame.url !== origin + '/')
+      return
+    if (root !== null && (typeof root !== 'string' || !opened(root))) return
+    const last = active.get(owner)
+    if (last?.root === root) return
+    last?.stop()
+    if (!root) return
+    let timer, watcher
+    function stop() {
+      clearTimeout(timer)
+      watcher?.close()
+      owner.off('destroyed', stop)
+      owner.off('did-start-loading', stop)
+      active.delete(owner)
+    }
+    try {
+      // Avoid walking every directory in large trees on Linux. Polling covers nested changes.
+      watcher = require('node:fs').watch(
+        root,
+        { recursive: process.platform !== 'linux', persistent: false },
+        () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            if (!owner.isDestroyed()) owner.send('workspace-change', root)
+          }, 350)
+        },
+      )
+      watcher.on('error', stop)
+      active.set(owner, { root, stop })
+      owner.once('destroyed', stop)
+      owner.once('did-start-loading', stop)
+    } catch {
+      stop()
+    }
+  })
   function launch() {
     const w = new BrowserWindow({
       icon: require('node:path').join(__dirname, 'ui', 'mark.png'),

@@ -394,6 +394,7 @@ function settings() {
     else if (a === 'restoreTabs') extra.restoreTabs()
     else if (a === 'toggleWatch') {
       pref.noWatch = !pref.noWatch
+      observeWorkspace()
       persist()
     } else toggleLayout(a)
     const item = groups.flatMap((g) => g[2]).find((row) => row[0] === a)
@@ -416,14 +417,75 @@ function settings() {
   draw()
   input.focus()
 }
+function updateMembership(path, add) {
+  const key = homeSection.slice(6)
+  if (!homeSection.startsWith('group/') || !Object.hasOwn(pref.groups, key) || pref.autoTrees?.includes(key))
+    return
+  const members = new Set(pref.groups[key])
+  if (add) members.add(path)
+  else members.delete(path)
+  pref.groups[key] = [...members]
+  persist()
+  render()
+}
+async function editGroupName(previous) {
+  const d = await form(previous ? '그룹 이름 변경' : '새 그룹', [['group', '그룹 이름', previous || '']])
+  if (!d) return
+  const key = d.group.trim()
+  if (key === previous) return
+  if (!key || key in pref.groups) return toast('사용할 수 없거나 이미 존재하는 그룹 이름입니다.')
+  if (previous && pref.autoTrees?.includes(previous)) return
+  pref.groups[key] = previous ? pref.groups[previous] : []
+  if (previous) delete pref.groups[previous]
+  persist()
+  return act('homeSection', 'group/' + key)
+}
 const extra = {
   backTab: () => tabs.length && openRoot('open', tabs.includes(returnTab) ? returnTab : tabs.at(-1)),
+  createGroup: () => editGroupName(),
+  renameGroup: (v) => editGroupName(v),
+  groupMenu: (v, x, y) =>
+    popup(
+      [
+        ['addMember', '저장소 추가', v],
+        ['renameGroup', '이름 변경', v],
+        ['exportGroup', '그룹 내보내기', v],
+        ['removeGroup', '그룹 삭제', v],
+      ].filter(([a]) => !pref.autoTrees?.includes(v) || ['exportGroup', 'removeGroup'].includes(a)),
+      x,
+      y,
+    ),
+  addMember: (v) => {
+    const paths = [
+      ...new Set([...tabs, ...recents, ...pref.stars, ...Object.values(pref.groups).flat()]),
+    ].filter((p) => !pref.groups[v].includes(p))
+    if (!paths.length) return toast('추가할 저장소를 먼저 열어 주세요.')
+    options(
+      '추가할 저장소',
+      paths.map((p) => ['joinGroup', p, p]),
+    )
+  },
+  joinGroup: (v) => updateMembership(v, true),
+  removeMember: (v) => updateMembership(v, false),
+  removeGroup: (v) => {
+    if (
+      !Object.hasOwn(pref.groups, v) ||
+      !confirm(v + ' 그룹을 목록에서 삭제할까요? 로컬 저장소와 파일은 유지됩니다.')
+    )
+      return
+    delete pref.groups[v]
+    pref.autoTrees = (pref.autoTrees || []).filter((k) => k !== v)
+    persist()
+    return act('homeSection', 'all')
+  },
   repoOptions: (v, x, y) =>
     popup(
       [
         ['open', '저장소 열기', v],
         ['alias', '별칭 설정', v],
         ['groupRepo', '그룹에 추가', v],
+        homeSection.startsWith('group/') &&
+          !pref.autoTrees?.includes(homeSection.slice(6)) && ['removeMember', '이 그룹에서 제외', v],
         ['copy', '경로 복사', v],
         recents.includes(v) && ['forgetRecent', '최근 목록에서 제거', v],
       ],
@@ -787,7 +849,11 @@ function columns() {
   document.head.append(style)
   if (typeof applyWidths === 'function') applyWidths()
 }
+function observeWorkspace() {
+  window.workspaceEvents?.observe(s && !pref.noWatch ? s.root : null)
+}
 function onDraw() {
+  observeWorkspace()
   savePref('tabs', tabs)
   $$('[data-a=open],[data-a=ref]').forEach((b) => {
     b.draggable = true
@@ -1019,8 +1085,9 @@ Object.assign(extra, {
           throw Error()
         if (confirm(name + ' 그룹을 저장할까요? 기존 동명 그룹을 대체합니다.\n' + paths.join('\n'))) {
           pref.autoTrees = (pref.autoTrees || []).filter((k) => k !== name)
-          pref.groups[name] = paths
+          pref.groups[name] = [...new Set(paths)]
           persist()
+          if (!s) render()
         }
         dialog.close()
       } catch {

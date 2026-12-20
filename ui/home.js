@@ -1,4 +1,5 @@
 'use strict'
+const repoStatus = new Map()
 let homeSection = 'new'
 let homeQuery = ''
 let returnTab = ''
@@ -17,6 +18,7 @@ function repositoryHome() {
   ]
   const manage = homeSection !== 'new'
   const section = categories.find((c) => c[0] === homeSection) || categories[0]
+  const group = section[0].startsWith('group/') ? section[0].slice(6) : ''
   const isMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
   const search =
     '<label class="repoSearch">' +
@@ -24,7 +26,7 @@ function repositoryHome() {
     '<input id="repoSearch" type="search" autocomplete="off" aria-label="' +
     t('저장소 검색', 'Search repositories') +
     '" placeholder="' +
-    t('이름 또는 경로로 저장소 검색', 'Search by name or path') +
+    t('이름, 경로, 브랜치로 검색', 'Search by name, path or branch') +
     '" value="' +
     esc(homeQuery) +
     '"><kbd>' +
@@ -69,9 +71,10 @@ function repositoryHome() {
       esc(section[2]) +
       '</h2>' +
       grow +
-      (section[0].startsWith('group/')
-        ? btn('openGroup', 'FolderOpen', t('그룹 열기', 'Open group'), section[0].slice(6))
-        : '') +
+      (group
+        ? (section[3].length ? btn('openGroup', 'FolderOpen', t('그룹 열기', 'Open group'), group) : '') +
+          btn('groupMenu', 'Ellipsis', t('그룹 관리', 'Manage group'), group)
+        : btn('createGroup', 'Plus', t('새 그룹', 'New group'))) +
       '</div>' +
       list +
       '</div></div>'
@@ -96,6 +99,7 @@ function repositoryHome() {
   const input = $('#repoSearch'),
     results = $('#repoResults')
   function row(p) {
+    const last = repoStatus.get(p)
     const favorite = stars.includes(p)
     const label = favorite ? t('즐겨찾기 해제', 'Remove favorite') : t('즐겨찾기 추가', 'Add favorite')
     return (
@@ -120,6 +124,17 @@ function repositoryHome() {
       '</strong><small class="ell">' +
       esc(p) +
       '</small></span>' +
+      (last
+        ? '<span class="repoState" title="' +
+          t('마지막으로 확인한 상태', 'Last known status') +
+          '">' +
+          icon('GitBranch', 14) +
+          '<span class="ell">' +
+          esc(last.branch) +
+          '</span><small>' +
+          esc(last.changes ? last.changes + t('개 변경', ' changed') : t('변경 없음', 'Clean')) +
+          '</small></span>'
+        : '') +
       (tabs.includes(p) ? '<small class="opened">' + t('열림', 'Open') + '</small>' : '') +
       '</button>' +
       '<button data-a="repoOptions" data-v="' +
@@ -134,7 +149,10 @@ function repositoryHome() {
   function filterRepos() {
     homeQuery = input.value
     const q = homeQuery.trim().toLowerCase()
-    const matches = (paths) => paths.filter((p) => (name(p) + ' ' + p).toLowerCase().includes(q))
+    const matches = (paths) =>
+      paths.filter((p) =>
+        (name(p) + ' ' + p + ' ' + (repoStatus.get(p)?.branch || '')).toLowerCase().includes(q),
+      )
     const block = (title, paths) =>
       '<section>' + (title ? '<h3>' + title + '</h3>' : '') + paths.map(row).join('') + '</section>'
     const visible = matches(manage ? section[3] : all)
