@@ -53,6 +53,7 @@ async function newTerm() {
   term.onResize(({ cols, rows }) => nativeTerminal.resize(id, cols, rows))
   activeTerm = id
   drawTermTabs()
+  return id
 }
 window.nativeTerminal?.listen((id, text) => termTabs.get(id)?.term.write(text))
 window.addEventListener('resize', () => {

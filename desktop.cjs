@@ -24,6 +24,7 @@ app.whenReady().then(async () => {
   )
   function launch() {
     const w = new BrowserWindow({
+      icon: require('node:path').join(__dirname, 'ui', 'mark.png'),
       width: 1500,
       height: 950,
       minWidth: 960,

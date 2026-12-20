@@ -2,18 +2,31 @@
 const { spawn } = require('node:child_process')
 const fs = require('node:fs/promises'),
   path = require('node:path')
+const rewrites = new Map()
 function git(cwd, args, input = '', ok = [0], env = {}, job) {
   return new Promise((resolve, reject) => {
     const p = spawn('git', ['--no-pager', '--literal-pathspecs', ...args], {
       cwd,
       windowsHide: true,
+      detached: !!job && process.platform !== 'win32',
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', ...env },
     })
     if (job) {
       job.cancel = () => {
         job.cancelled = true
-        p.kill()
+        if (!p.pid || p.exitCode !== null) return
+        if (process.platform === 'win32')
+          spawn('taskkill', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () =>
+            p.kill(),
+          )
+        else
+          try {
+            process.kill(-p.pid, 'SIGTERM')
+          } catch {
+            p.kill()
+          }
       }
+      if (job.cancelled) job.cancel()
       p.stderr.on('data', (data) => {
         const line = data
           .toString()
@@ -27,7 +40,7 @@ function git(cwd, args, input = '', ok = [0], env = {}, job) {
     let out = [],
       err = [],
       len = 0
-    const timer = setTimeout(() => p.kill(), job ? 1800000 : 120000)
+    const timer = setTimeout(() => (job ? job.cancel() : p.kill()), job ? 1800000 : 120000)
     p.on('error', reject)
     for (const [stream, buff] of [
       [p.stdout, out],
@@ -45,7 +58,7 @@ function git(cwd, args, input = '', ok = [0], env = {}, job) {
       const msg = Buffer.concat(err)
         .toString()
         .replace(/(https?:\/\/)[^/\s]*@/g, '$1***@')
-      if (job?.cancelled) return reject(Error('복제가 중단되었습니다.'))
+      if (job?.cancelled) return reject(Error('작업을 중단했습니다. 로컬 및 원격 상태를 확인하세요.'))
       if (!ok.includes(code) || len > 32 * 1024 * 1024)
         return reject(Error(msg || 'Git 작업이 시간 또는 출력 한도를 초과했습니다.'))
       resolve(Buffer.concat(out).toString())
@@ -152,7 +165,9 @@ async function state(root, limit = 400) {
       })),
   }
 }
-async function run(root, d) {
+async function run(root, d, job) {
+  const network = (...args) =>
+    require('./operations.cjs').trace(root, args[0], (env) => git(root, args, '', [0], env, job))
   const { op, name: n, value: v, id, mode } = d,
     g = (...args) => git(root, args)
   const diff = async () =>
@@ -210,28 +225,42 @@ async function run(root, d) {
         quote(process.execPath) +
         ' ' +
         quote(path.join(__dirname.replace(/app\.asar$/, 'app.asar.unpacked'), 'sequence.cjs'))
-      return git(
-        root,
-        [
-          '-c',
-          'rebase.autosquash=false',
-          '-c',
-          'rebase.updateRefs=false',
-          'rebase',
-          '--interactive',
-          '--no-autostash',
-          base,
-        ],
-        '',
-        [0],
-        {
-          GIT_SEQUENCE_EDITOR: editor,
-          GIT_EDITOR: plan.some((c) => c.action === 'reword') ? editor + ' --message' : 'true',
-          FJORD_SEQUENCE: JSON.stringify(plan),
-          ELECTRON_RUN_AS_NODE: '1',
-        },
-      )
+      const env = {
+        GIT_SEQUENCE_EDITOR: editor,
+        GIT_EDITOR: plan.some((c) => c.action === 'reword') ? editor + ' --message' : 'true',
+        FJORD_SEQUENCE: JSON.stringify(plan),
+        ELECTRON_RUN_AS_NODE: '1',
+      }
+      rewrites.delete(root)
+      try {
+        return await git(
+          root,
+          [
+            '-c',
+            'rebase.autosquash=false',
+            '-c',
+            'rebase.updateRefs=false',
+            'rebase',
+            '--interactive',
+            '--no-autostash',
+            base,
+          ],
+          '',
+          [0],
+          env,
+        )
+      } catch (e) {
+        if ((await g('rev-parse', '--verify', 'ORIG_HEAD').catch(() => '')).trim() === head)
+          rewrites.set(root, { env, head })
+        throw e
+      }
     }
+    case 'account':
+    case 'stacks':
+    case 'changeBase':
+    case 'updates':
+    case 'organizations':
+      return require('./integrations.cjs').execute(root, d)
     case 'publish':
       return require('./hosting.cjs').publish(root, d)
     case 'highlight':
@@ -267,17 +296,21 @@ async function run(root, d) {
       return g('blame', '--date=short', ...(id ? [hash(id)] : []), '--', file(n))
     case 'history':
       return g('log', '--follow', '--format=%h  %ad  %an  %s', '--date=short', '--', file(n))
+    case 'undoKind':
+      return require('./undo.cjs').describe(root)
     case 'stage':
-      return g('add', '-A', '--', d.all ? '.' : file(n))
+      return require('./undo.cjs').indexChange(root, g, () => g('add', '-A', '--', d.all ? '.' : file(n)))
     case 'unstage':
-      return g('reset', '-q', '--', d.all ? '.' : file(n))
+      return require('./undo.cjs').indexChange(root, g, () => g('reset', '-q', '--', d.all ? '.' : file(n)))
     case 'hunk': {
       check(!d.untracked || !d.cached)
       const source = await diff()
       check(source === d.source, '파일이 변경됐습니다. 다시 열어 주세요.')
       const patch = require('./patch.cjs')(source, d.index, d.lines, d.cached)
 
-      return git(root, ['apply', '--cached', ...(d.cached ? ['--reverse'] : []), '-'], patch)
+      return require('./undo.cjs').indexChange(root, g, () =>
+        git(root, ['apply', '--cached', ...(d.cached ? ['--reverse'] : []), '-'], patch),
+      )
     }
     case 'undo':
     case 'redo':
@@ -285,7 +318,9 @@ async function run(root, d) {
     case 'commit': {
       check(v?.trim(), '커밋 메시지를 입력하세요.')
       const before = await g('rev-parse', '--verify', 'HEAD').catch(() => '')
-      const result = await g('commit', ...(d.amend ? ['--amend'] : []), '-m', v)
+      const result = await require('./operations.cjs').trace(root, 'commit', (env) =>
+        git(root, ['commit', ...(d.amend ? ['--amend'] : []), '-m', v], '', [0], env),
+      )
       if (before && !d.amend)
         await require('./undo.cjs')
           .record(root, g, before.trim())
@@ -338,16 +373,29 @@ async function run(root, d) {
       return g('add', '--', n)
     case 'progress':
       check(['merge', 'rebase', 'cherry-pick', 'revert'].includes(n) && ['continue', 'abort'].includes(mode))
+      if (n === 'rebase' && rewrites.has(root)) {
+        const { env, head } = rewrites.get(root)
+        const original = path.resolve(
+          root,
+          (await g('rev-parse', '--git-path', 'rebase-merge/orig-head')).trim(),
+        )
+        if (mode === 'continue' && (await fs.readFile(original, 'utf8').catch(() => '')).trim() === head) {
+          const result = await git(root, ['rebase', '--continue'], '', [0], env)
+          rewrites.delete(root)
+          return result
+        }
+        rewrites.delete(root)
+      }
       return g('-c', 'core.editor=true', n, '--' + mode)
     case 'fetch':
-      return g('fetch', '--all', '--prune')
+      return network('fetch', '--progress', '--all', '--prune')
     case 'pull':
       check(['ff-only', 'rebase', 'no-rebase'].includes(mode))
-      return g('pull', '--no-edit', '--' + mode)
+      return network('pull', '--progress', '--no-edit', '--' + mode)
     case 'push':
-      return n ? g('push', '-u', ref(n), 'HEAD') : g('push')
+      return n ? network('push', '--progress', '-u', ref(n), 'HEAD') : network('push', '--progress')
     case 'pushTag':
-      return g('push', ref(v), 'refs/tags/' + ref(n))
+      return network('push', '--progress', ref(v), 'refs/tags/' + ref(n))
     case 'remote':
       check(/^(https:\/\/|ssh:\/\/|git@|\/|[A-Za-z]:[\\/])/.test(v))
       return g('remote', 'add', ref(n), v)
@@ -360,10 +408,14 @@ async function run(root, d) {
       check(['add', 'lock', 'unlock', 'remove'].includes(mode))
       return g('worktree', mode, '--', n, ...(mode === 'add' ? [ref(v)] : []))
     case 'submodule':
-      return g('submodule', 'update', '--init', '--', file(n))
+      return network('submodule', 'update', '--init', '--progress', '--', file(n))
     case 'lfs':
       check(['ls-files', 'track', 'pull', 'install'].includes(mode))
-      return g('lfs', mode, ...(mode === 'track' ? ['--', file(n)] : mode === 'install' ? ['--local'] : []))
+      return network(
+        'lfs',
+        mode,
+        ...(mode === 'track' ? ['--', file(n)] : mode === 'install' ? ['--local'] : []),
+      )
     case 'config':
       check(['user.name', 'user.email', 'commit.gpgsign', 'user.signingkey'].includes(n))
       return g('config', '--local', n, v)

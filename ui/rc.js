@@ -49,7 +49,7 @@ function applyWidths() {
   const widths = pref.widths || {},
     off = pref.off || []
   const order = [0, 1, 2, ...(pref.order || [3, 4, 5])]
-  const base = ['var(--ref)', 'var(--lanes)', 'minmax(150px,1fr)', '124px', '90px', '78px']
+  const base = ['var(--ref)', 'var(--lanes)', 'minmax(150px,1fr)', '102px', '78px', '68px']
   const sheet = $('#customColumns') || document.createElement('style')
   sheet.id = 'customColumns'
   sheet.textContent =
@@ -141,8 +141,8 @@ Object.assign(extra, {
   },
   version: () =>
     simple(
-      'Fjord · 0.3.0 RC1',
-      '버전 0.3.0-rc.1\nGitHub Releases · Polar-Little-Lab/Fjord\n개발판은 테스트용 복제본에서 먼저 사용하세요.',
+      'Fjord · 개발판',
+      '버전 0.3.1-dev.1\nGitHub Releases · Polar-Little-Lab/Fjord\n개발판은 테스트용 복제본에서 먼저 사용하세요.',
     ),
 })
 applyWidths()

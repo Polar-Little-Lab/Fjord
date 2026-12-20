@@ -1,0 +1,155 @@
+'use strict'
+const fs = require('node:fs/promises'),
+  path = require('node:path')
+const os = require('node:os')
+const hooks = [
+  'pre-commit',
+  'prepare-commit-msg',
+  'commit-msg',
+  'post-commit',
+  'pre-push',
+  'pre-rebase',
+  'post-checkout',
+  'post-merge',
+  'post-rewrite',
+  'applypatch-msg',
+  'pre-applypatch',
+  'post-applypatch',
+]
+const activity = new Map()
+async function trace(root, operation, fn) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'fjord-trace-'))
+  const dest = path.join(temp, 'events')
+  try {
+    return await fn({ GIT_TRACE2_EVENT: dest })
+  } finally {
+    try {
+      const events = (await fs.readFile(dest, 'utf8'))
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l))
+      const history = activity.get(root) || []
+      for (const item of events.filter((x) => x.event === 'child_start' && x.child_class === 'hook')) {
+        const end = events.find(
+          (x) => x.event === 'child_exit' && x.sid === item.sid && x.child_id === item.child_id,
+        )
+        history.unshift({
+          operation,
+          hook: item.hook_name || path.basename(item.argv[0]),
+          time: item.time,
+          code: end?.code,
+          ms: Math.round((end?.t_rel || 0) * 1000),
+        })
+      }
+      activity.set(root, history.slice(0, 100))
+    } catch {}
+    await fs.rm(temp, { recursive: true, force: true }).catch(() => {})
+  }
+}
+async function operations(root, d, { g, git, file, hash, check, ref, regular, backup }) {
+  const { name, value } = d
+  switch (d.op) {
+    case 'hookList':
+    case 'hookRead':
+    case 'hookWrite': {
+      const dir = path.resolve(root, (await g('rev-parse', '--git-common-dir')).trimEnd(), 'hooks')
+      const active = path.resolve(root, (await g('rev-parse', '--git-path', 'hooks')).trimEnd())
+      check(active === dir, '사용자 지정 hooksPath는 외부 편집기로 관리하세요. ' + active)
+      if (d.op === 'hookList')
+        return { hooks, active: await fs.readdir(dir).catch(() => []), history: activity.get(root) || [] }
+      check(hooks.includes(name))
+      await fs.mkdir(dir, { recursive: true })
+      check(!(await fs.lstat(dir)).isSymbolicLink(), '링크된 훅 폴더는 편집할 수 없습니다.')
+      const target = await regular(dir, name, true)
+      const data = await fs.readFile(target).catch((e) => {
+        if (e.code !== 'ENOENT') throw e
+        return null
+      })
+      check(!data?.includes(0))
+      const old = data ? new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(data) : null
+      if (d.op === 'hookRead') return old
+      check(
+        d.previous === old && typeof value === 'string' && value.length < 200000 && value.startsWith('#!'),
+        '기존 파일 변경 또는 스크립트 첫 줄을 확인하세요.',
+      )
+      if (old !== null) await backup(root, 'hook-' + name, old)
+      const temp = target + '.' + require('node:crypto').randomUUID()
+      try {
+        await fs.writeFile(temp, value, { flag: 'wx', mode: 0o700 })
+        await fs.rename(temp, target)
+      } finally {
+        await fs.unlink(temp).catch(() => {})
+      }
+      return true
+    }
+    case 'modulePointer': {
+      const key = file(name)
+      const index = await g('ls-files', '--stage', '-z', '--', key)
+      check(index.startsWith('160000 ') && index.split('\0').length === 2, '정상적인 서브모듈을 선택하세요.')
+      const folder = path.join(root, key)
+      check((await fs.realpath(folder)) === path.join(await fs.realpath(root), key))
+      check(
+        (await git(folder, ['rev-parse', '--show-prefix'])).trim() === '',
+        '서브모듈을 먼저 초기화하세요.',
+      )
+      const target = (await git(folder, ['rev-parse', '--verify', hash(value) + '^{commit}'])).trim()
+      check(target === value)
+      return g('update-index', '--cacheinfo', '160000', target, key)
+    }
+    case 'conflictInfo':
+    case 'selectSide': {
+      const key = file(name)
+      const current = await g('ls-files', '-u', '-z', '--', key)
+      check(current, '이미 해결된 충돌입니다.')
+      const sides = current
+        .split('\0')
+        .filter(Boolean)
+        .map((x) => x.split('\t')[0].split(' '))
+      check(
+        sides.every(([mode]) => ['100755', '100644'].includes(mode)),
+        '링크와 서브모듈은 Git에서 직접 확인하세요.',
+      )
+      const dest = await regular(root, key, true)
+      const old = await fs.readFile(dest).catch((e) => {
+        if (e.code !== 'ENOENT') throw e
+        return null
+      })
+      const marker = old ? require('node:crypto').createHash('sha256').update(old).digest('hex') : null
+      const found = sides.map((x) => x[2])
+      if (d.op === 'conflictInfo')
+        return {
+          current,
+          marker,
+          found,
+          binary: old?.includes(0) || !found.includes('2') || !found.includes('3'),
+        }
+      check(current === d.current && marker === d.marker, '충돌 상태가 변경되었습니다.')
+      check(['2', '3'].includes(d.side))
+      if (old) await backup(root, key, old.toString('base64'), 'base64')
+      if (!found.includes(d.side)) return g('rm', '-f', '--', key)
+      await g('checkout', d.side === '2' ? '--ours' : '--theirs', '--', key)
+      return g('add', '--', key)
+    }
+    case 'predictMany': {
+      check(Array.isArray(d.names) && d.names.length <= 25)
+      const list = []
+      for (const name of d.names) {
+        try {
+          const result = await git(
+            root,
+            ['merge-tree', '--write-tree', '--name-only', 'HEAD', ref(name)],
+            '',
+            [0, 1],
+          )
+          list.push({ name, files: result.split('\n\n')[0].split('\n').slice(1).filter(Boolean) })
+        } catch {
+          list.push({ name, error: true })
+        }
+      }
+      return list
+    }
+    default:
+      throw Error('지원하지 않는 작업입니다.')
+  }
+}
+module.exports = { operations, trace }

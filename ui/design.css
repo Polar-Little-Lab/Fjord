@@ -1,0 +1,433 @@
+:root {
+  --u: 4px;
+  --line: #363841;
+  --muted: #a1a6b4;
+  --fg: #e0e2e9;
+  --bg: #24262e;
+  --panel: #202229;
+  --hot: #91bfff;
+  --sel: #364963;
+  --accent: #386fba;
+  --left: clamp(184px, 16vw, 246px);
+  --right: clamp(282px, 22vw, 354px);
+  --rail: #1d1f26;
+  --bar-bg: #2b2d36;
+  --top: #191b22;
+  --field: #1b1d24;
+  --success: #29785b;
+  --row: 26px;
+  --control: 24px;
+  --heading: 30px;
+  --inset: 12px;
+}
+body.light {
+  --rail: #f1f3f8;
+  --bar-bg: #e9edf4;
+  --top: #e4e8f0;
+  --field: #fff;
+  --hot: #245995;
+  --sel: #d1e4fa;
+}
+body {
+  grid-template-rows: 34px 54px minmax(0, 1fr) 24px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+body.home {
+  grid-template-rows: 34px 0 minmax(0, 1fr) 24px;
+}
+header,
+footer {
+  background: var(--top);
+  gap: var(--u);
+}
+header {
+  padding: 0 8px 0 4px;
+}
+.brand {
+  padding: 0 12px 0 0;
+  color: var(--fg);
+  font-weight: 600;
+  letter-spacing: 0;
+  gap: 2px;
+  font-size: 14px;
+}
+.brand img {
+  width: 32px;
+  height: 32px;
+}
+.splash {
+  width: 88px;
+  height: 88px;
+}
+.tab.current {
+  background: var(--bar-bg);
+  box-shadow: inset 0 2px var(--hot);
+}
+.tab button {
+  min-height: var(--control);
+  padding: 4px 6px;
+}
+.tab [data-a='close'] svg {
+  width: 14px;
+}
+nav {
+  background: var(--bar-bg);
+  gap: 0;
+  padding: 0 8px;
+}
+nav .tool {
+  padding: 4px 8px;
+  min-width: 48px;
+  gap: 2px;
+  color: var(--fg);
+}
+nav .tool svg {
+  height: 18px;
+  width: 18px;
+}
+nav .sep {
+  margin: 0 8px;
+  background: color-mix(in srgb, var(--muted) 26%, transparent);
+}
+nav .combo {
+  padding: 4px 12px;
+}
+nav .combo small {
+  font-size: 11px;
+}
+aside {
+  background: var(--rail);
+}
+article {
+  background: var(--panel);
+}
+#center > .bar,
+aside .bar,
+article .bar,
+.group .bar,
+.fileControls {
+  height: 32px;
+  padding: 0 var(--inset);
+  gap: 6px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.bar button,
+.fileControls button {
+  height: var(--control);
+  min-width: var(--control);
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 12px;
+  justify-content: center;
+}
+.bar input,
+.fileControls input {
+  height: var(--control);
+  min-width: 0;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  flex: 1;
+}
+.fileControls {
+  color: var(--muted);
+  padding-right: 6px;
+}
+.fileControls .current {
+  color: var(--hot);
+  background: var(--sel);
+}
+details {
+  padding: 0 0 2px;
+}
+aside details summary {
+  height: var(--heading);
+  padding: 0 8px;
+  gap: 6px;
+  letter-spacing: 0;
+  font-weight: 600;
+  color: var(--fg);
+}
+aside details button:not(summary button) {
+  height: var(--row);
+  padding: 0 8px 0 30px;
+  gap: 8px;
+  border-radius: 0;
+}
+aside details button.active.hot {
+  background: var(--sel);
+  color: var(--fg);
+}
+aside details button svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+aside details button.active svg {
+  color: var(--hot);
+}
+#scroll .row {
+  height: var(--stride);
+  scroll-margin-top: 24px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+#scroll .row .refs {
+  height: var(--stride);
+}
+#scroll .row.cols {
+  height: var(--control);
+  background: var(--bar-bg);
+  font-size: 11px;
+  color: var(--muted);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+#scroll .row.selected {
+  background: var(--sel);
+}
+#scroll .refs .pill {
+  padding: 2px 6px;
+  border-radius: 3px;
+  border-right-width: 2px;
+  line-height: 15px;
+  font-size: 11px;
+}
+.pill svg {
+  margin-right: 4px;
+}
+#scroll .row .author,
+#scroll .row time {
+  font-size: 12px;
+  color: var(--muted);
+}
+#scroll .row .sha {
+  font-size: 11px;
+  color: var(--muted);
+}
+#scroll .avatar {
+  height: 17px;
+  width: 17px;
+}
+#scroll .wip {
+  font-style: italic;
+  font-weight: 500;
+  color: var(--fg);
+}
+.expandPath {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--muted);
+  margin-right: 6px;
+  line-height: 13px;
+  border-radius: 3px;
+}
+.expandPath:hover {
+  background: var(--accent);
+}
+.group .bar {
+  background: var(--bar-bg);
+  border-top: none;
+}
+.group .bar button {
+  height: 22px;
+  border: 1px solid var(--line);
+  padding: 0 8px;
+}
+.group .bar [data-a='stageAll'] {
+  background: var(--success);
+  color: white;
+}
+.group .bar [data-a='unstageAll'] {
+  border-color: var(--muted);
+}
+.group .bar [data-a='unstageAll']:hover {
+  background: var(--sel);
+}
+.group .flex > .file,
+.pastFiles .file {
+  height: var(--row);
+  min-height: var(--row);
+  font-size: 12px;
+  padding: 0 12px;
+  width: 100%;
+  border-radius: 0;
+}
+.pastFiles {
+  overflow: auto;
+}
+article .folder {
+  padding-left: 6px;
+}
+article .folder summary {
+  height: var(--row);
+  font-weight: 500;
+}
+article .folder > div,
+.folder > .file {
+  padding-left: 16px;
+}
+.editor {
+  padding: var(--inset);
+  gap: 8px;
+}
+.editor #message,
+.editor #description {
+  background: var(--field);
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.editor #message {
+  height: 32px;
+}
+.editor #description {
+  height: 80px;
+  line-height: 1.5;
+}
+.editor .primary,
+.primary,
+dialog .primary {
+  background: var(--accent);
+  color: white;
+  border: none;
+  justify-content: center;
+}
+.editor .primary:hover,
+.primary:hover,
+dialog .primary:hover {
+  background: #447fcf;
+  color: white;
+}
+:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: -2px;
+}
+input[type='checkbox'],
+progress {
+  accent-color: var(--accent);
+}
+#toast {
+  bottom: 30px;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  max-width: min(480px, 55vw);
+  overflow-wrap: anywhere;
+}
+.grip:hover {
+  background: #70aafb44;
+}
+.byline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.byline .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  font-style: normal;
+}
+.commitInfo h3 {
+  font-size: 15px;
+  margin: 12px 0 4px;
+  overflow-wrap: anywhere;
+}
+.commitInfo p {
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.commitInfo button {
+  color: var(--hot);
+  font-size: 12px;
+  padding: 3px 4px;
+}
+#menu button,
+dialog .choice {
+  min-height: 28px;
+  font-size: 13px;
+  padding: 4px 12px;
+}
+dialog {
+  padding: 16px;
+  border-radius: 6px;
+}
+dialog h3 {
+  margin: 0 0 12px;
+}
+dialog input,
+dialog textarea,
+dialog select {
+  background: var(--field);
+}
+@media (max-width: 1250px) {
+  #scroll .row {
+    grid-template-columns: var(--ref) var(--lanes) minmax(128px, 1fr) 86px 0 0;
+  }
+  #scroll .row > :nth-child(n + 5) {
+    display: none;
+  }
+  nav .tool {
+    min-width: 42px;
+    padding: 4px;
+  }
+  nav .combo {
+    padding-inline: 6px;
+  }
+  nav .combo span {
+    max-width: 114px;
+  }
+  nav .sep {
+    margin: 0 4px;
+  }
+}
+@media (max-width: 1040px) {
+  #scroll .row {
+    grid-template-columns: 115px var(--lanes) minmax(128px, 1fr) 0 0 0;
+  }
+  #scroll .row > :nth-child(n + 4) {
+    display: none;
+  }
+  nav .combo span {
+    max-width: 96px;
+  }
+  nav button:not(.tool, .combo) {
+    padding-inline: 6px;
+  }
+}
+article .group .flex > button:not(.file) {
+  width: 28px;
+  height: 26px;
+  justify-content: center;
+}
+article details.folder {
+  border: 0;
+}
+article details.folder > summary {
+  padding-left: 4px;
+}
+article .group .file .new,
+body:not(.light) .add {
+  color: #7bd5a4;
+}
+body.light article .group .file .new {
+  color: #1c704d;
+}
+body.light article .file .mod {
+  color: #905b12;
+}
+article .group .flex:not(:hover) > button:not(.file):focus-visible {
+  opacity: 1;
+}
+#scroll .row svg circle {
+  vector-effect: non-scaling-stroke;
+}

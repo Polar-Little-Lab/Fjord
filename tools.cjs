@@ -50,16 +50,33 @@ async function regular(root, name, create = false) {
     throw Error('5MB 이하의 일반 파일만 지원합니다.')
   return target
 }
-async function textFile(root, name) {
+function encoded(value, charset) {
+  if (!charset || charset === 'utf8') return Buffer.from(value)
+  if (!['cp949', 'shift_jis', 'utf16le', 'utf16be', 'windows1252'].includes(charset))
+    throw Error('지원하지 않는 문자 인코딩')
+  const iconv = require('iconv-lite'),
+    bytes = iconv.encode(value, charset)
+  if (iconv.decode(bytes, charset, { stripBOM: false }) !== value)
+    throw Error('이 인코딩에 저장할 수 없는 문자가 있습니다.')
+  return bytes
+}
+async function textFile(root, name, charset) {
   const data = await fs.readFile(await regular(root, name))
+  if (charset && charset !== 'utf8') {
+    encoded('', charset)
+    const value = require('iconv-lite').decode(data, charset, { stripBOM: false })
+    if (value.includes('\0') || !encoded(value, charset).equals(data))
+      throw Error('인코딩을 다시 선택하세요.')
+    return value
+  }
   if (data.includes(0)) throw Error('바이너리는 수정할 수 없습니다.')
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
 }
-async function backup(root, name, body) {
+async function backup(root, name, body, format) {
   const id = randomUUID(),
     dir = vault(root)
   await fs.mkdir(dir, { recursive: true, mode: 0o700 })
-  await fs.writeFile(path.join(dir, id + '.json'), JSON.stringify({ name, time: Date.now(), body }), {
+  await fs.writeFile(path.join(dir, id + '.json'), JSON.stringify({ name, time: Date.now(), body, format }), {
     flag: 'wx',
     mode: 0o600,
   })
@@ -73,6 +90,23 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
     return n
   }
   switch (d.op) {
+    case 'hookRead':
+    case 'hookList':
+    case 'hookWrite':
+    case 'modulePointer':
+    case 'conflictInfo':
+    case 'selectSide':
+    case 'predictMany':
+      return require('./operations.cjs').operations(root, d, {
+        g,
+        git,
+        file,
+        hash,
+        check,
+        ref,
+        regular,
+        backup,
+      })
     case 'feed':
     case 'sendEntry':
       return require('./exchange.cjs')(root, d, { git, g, check, ref, hash })
@@ -108,13 +142,14 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
     case 'files':
       return split(await g('ls-files', '--cached', '--others', '--exclude-standard', '-z'))
     case 'read':
-      return textFile(root, file(n))
+      return textFile(root, file(n), d.charset)
+    case 'binary':
     case 'image': {
       const fmt = path.extname(file(n)).slice(1).toLowerCase()
-      check(['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(fmt))
+      if (d.op === 'image') check(['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(fmt))
       const pair =
         mode === 'past' ? [hash(id) + '^:', id + ':'] : mode === 'cached' ? ['HEAD:', ':'] : [':', null]
-      return Promise.all(
+      const values = await Promise.all(
         pair.map(async (prefix) => {
           const data =
             prefix === null
@@ -123,9 +158,24 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
                   throw e
                 })
               : await imageVersion(root, prefix + n)
-          return data ? 'data:image/' + fmt + ';base64,' + data.toString('base64') : null
+          return data
         }),
       )
+      if (d.op === 'image')
+        return values.map((data) =>
+          data ? 'data:image/' + fmt + ';base64,' + data.toString('base64') : null,
+        )
+      const [before, after] = values.map((v) => v || Buffer.alloc(0)),
+        rows = []
+      let count = 0
+      for (let offset = 0; offset < Math.max(before.length, after.length); offset += 16) {
+        const a = before.subarray(offset, offset + 16),
+          b = after.subarray(offset, offset + 16)
+        if (a.equals(b)) continue
+        for (let j = 0; j < Math.max(a.length, b.length); j++) if (a[j] !== b[j]) count++
+        if (rows.length < 512) rows.push([offset, [...a], [...b]])
+      }
+      return { count, rows, sizes: values.map((v) => v?.length ?? null) }
     }
     case 'create':
       await fs.writeFile(await regular(root, file(n), true), v, { flag: 'wx' })
@@ -133,12 +183,12 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
     case 'save':
     case 'discard':
     case 'resolved': {
-      const old = await textFile(root, file(n))
+      const old = await textFile(root, file(n), d.charset)
       check(old === d.previous, '파일이 외부에서 변경됐습니다. 다시 열어 주세요.')
-      await backup(root, n, old)
+      await backup(root, n, encoded(old, d.charset).toString('base64'), 'base64')
       if (d.op === 'discard') return g('restore', '--worktree', '--', n)
       check(typeof v === 'string')
-      await fs.writeFile(await regular(root, n), v)
+      await fs.writeFile(await regular(root, n), encoded(v, d.charset))
       if (d.op === 'resolved') await g('add', '--', n)
       return true
     }
@@ -151,7 +201,11 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
       check(/^[a-f0-9-]{36}$/.test(id))
       const b = JSON.parse(await fs.readFile(path.join(vault(root), id + '.json'), 'utf8'))
       const target = await regular(root, file(b.name), true)
-      await fs.writeFile(target + '.restored-' + id.slice(0, 6), b.body, { flag: 'wx', mode: 0o600 })
+      await fs.writeFile(
+        target + '.restored-' + id.slice(0, 6),
+        b.format === 'base64' ? Buffer.from(b.body, 'base64') : b.body,
+        { flag: 'wx', mode: 0o600 },
+      )
       return true
     }
     case 'conflict': {

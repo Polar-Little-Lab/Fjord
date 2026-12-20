@@ -1,6 +1,6 @@
 {
   "name": "fjord-git",
-  "version": "0.3.0-rc.1",
+  "version": "0.3.1-dev.1",
   "private": true,
   "main": "desktop.cjs",
   "scripts": {
@@ -20,6 +20,7 @@
   "build": {
     "appId": "dev.polarlab.fjord",
     "productName": "Fjord",
+    "icon": "build/icon.png",
     "files": [
       "*.cjs",
       "ui/**",
@@ -50,6 +51,7 @@
     "@xterm/xterm": "6.0.0",
     "diff": "8.0.3",
     "highlight.js": "11.11.1",
+    "iconv-lite": "0.7.2",
     "node-pty": "1.1.0"
   },
   "description": "Fjord cross-platform Git client",

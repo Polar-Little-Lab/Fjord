@@ -15,6 +15,7 @@ jobs:
         with:
           node-version: 24
       - run: git config --global core.autocrlf false
+      - run: npm ci --ignore-scripts
       - run: npm test
   desktop:
     runs-on: ubuntu-latest

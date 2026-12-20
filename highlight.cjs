@@ -8,23 +8,37 @@ module.exports = function highlight(d) {
     results = []
   const { diffWordsWithSpace } = require('diff')
   const changed = new Map()
-  for (let i = 0; i < lines.length - 1; i++) {
-    const a = lines[i],
-      b = lines[i + 1]
-    if (!a.startsWith('-') || !b.startsWith('+') || a.startsWith('---') || a.length + b.length > 1600)
-      continue
-    let l = 1,
-      r = 1
-    for (const p of diffWordsWithSpace(a.slice(1), b.slice(1))) {
-      if (p.added || p.removed) {
-        const row = p.added ? i + 1 : i,
-          x = p.added ? r : l
-        if (!changed.has(row)) changed.set(row, new Set())
-        for (let k = 0; k < p.value.length; k++) changed.get(row).add(x + k)
+  const align = require('./ui/align.js')
+  let hunk = false
+  for (let k = 0; k < lines.length; k++) {
+    if (lines[k].startsWith('diff --git ')) hunk = false
+    if (lines[k].startsWith('@@ ')) hunk = true
+    if (!hunk || !lines[k].startsWith('-')) continue
+    let end = k
+    while (lines[end]?.startsWith('-')) end++
+    const start = end
+    while (lines[end]?.startsWith('+')) end++
+    for (const [oldIndex, newIndex] of align(lines.slice(k, start), lines.slice(start, end))) {
+      if (oldIndex === null || newIndex === null) continue
+      const i = k + oldIndex,
+        j = start + newIndex,
+        a = lines[i],
+        b = lines[j]
+      if (a.length + b.length > 1600) continue
+      let l = 1,
+        r = 1
+      for (const p of diffWordsWithSpace(a.slice(1), b.slice(1))) {
+        if (p.added || p.removed) {
+          const row = p.added ? j : i,
+            x = p.added ? r : l
+          if (!changed.has(row)) changed.set(row, new Set())
+          for (let k = 0; k < p.value.length; k++) changed.get(row).add(x + k)
+        }
+        if (!p.removed) r += p.value.length
+        if (!p.added) l += p.value.length
       }
-      if (!p.removed) r += p.value.length
-      if (!p.added) l += p.value.length
     }
+    k = end - 1
   }
   for (const [i, line] of lines.entries()) {
     const parts = []

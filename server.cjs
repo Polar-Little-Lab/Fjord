@@ -23,6 +23,10 @@ function start(pick) {
       if (req.headers.host !== origin.slice(7)) throw Error('Host')
       if (req.method === 'GET') {
         const name = req.url === '/' ? 'index.html' : req.url.slice(1)
+        if (name === 'mark.png') {
+          res.setHeader('Content-Type', 'image/png')
+          return res.end(await fs.readFile(path.join(__dirname, 'ui', 'mark.png')))
+        }
         if (!/^[a-z]+\.(html|css|js)$/.test(name)) return res.writeHead(404).end()
         const vendor = {
           'xterm.js': '@xterm/xterm/lib/xterm.js',
@@ -59,7 +63,10 @@ function start(pick) {
       const d = JSON.parse(raw)
       if (d.op === 'cloneStatus' || d.op === 'cancelClone') {
         const job = clones.get(d.job)
-        if (job && d.op === 'cancelClone') job.cancel()
+        if (job && d.op === 'cancelClone') {
+          job.cancelled = true
+          job.cancel?.()
+        }
         return json({ result: job?.message || '' })
       }
       if (d.op === 'pick' && pick) return json({ result: await pick() })
@@ -86,6 +93,17 @@ function start(pick) {
               {},
               job,
             )
+          } catch (e) {
+            const remains = await fs.readdir(d.root).catch(() => [])
+            if (remains.length)
+              throw Error(
+                e.message +
+                  ' 대상 폴더에 ' +
+                  remains.length +
+                  '개 항목이 남아 있습니다. 기존 파일을 보존했습니다. ' +
+                  d.root,
+              )
+            throw e
           } finally {
             clones.delete(d.job)
           }
@@ -99,10 +117,17 @@ function start(pick) {
       if (!roots.has(d.root)) throw Error('저장소를 먼저 여세요.')
       const write = !['state', 'details', 'diff', 'blame', 'history', 'compare'].includes(d.op)
       if (write && busy.has(d.root)) throw Error('진행 중인 작업을 기다려 주세요.')
+      let job
+      if (d.job && ['fetch', 'pull', 'push', 'pushTag', 'submodule', 'lfs'].includes(d.op)) {
+        if (clones.has(d.job)) throw Error('이미 진행 중입니다.')
+        job = { message: 'Git · ' + d.op }
+        clones.set(d.job, job)
+      }
       if (write) busy.add(d.root)
       try {
-        json({ result: await run(d.root, d) })
+        json({ result: await run(d.root, d, job) })
       } finally {
+        if (job) clones.delete(d.job)
         if (write) busy.delete(d.root)
       }
     } catch (e) {

@@ -18,7 +18,26 @@ const icon = (k, size = 16) =>
   '</svg>'
 let marked = new Set(),
   viewState = { hidden: [], solo: '' }
-const colors = ['#5ecdc6', '#c18bf8', '#ecae63', '#6caaff', '#fb849b', '#abda71']
+const labels = {
+  fileTree: '트리 보기',
+  fileList: '목록 보기',
+  stage: '스테이징',
+  unstage: '스테이징 해제',
+  new: '저장소 열기',
+  close: '탭 닫기',
+  right: '오른쪽 패널',
+  left: '왼쪽 패널',
+  terminal: '터미널',
+  palette: '명령 검색',
+  refresh: '새로 고침',
+  commitPush: '커밋 후 Push',
+  search: '검색',
+  settings: '설정',
+  columnMenu: '그래프 열 설정',
+  workspaces: '워크스페이스',
+  cancel: '닫기',
+}
+const colors = ['#77aeed', '#c795f0', '#eda75c', '#64c3ce', '#ed8999', '#bdb0ff']
 const btn = (a, k, t = '', v = '', cls = '') =>
   '<button type="button" class="' +
   cls +
@@ -27,7 +46,9 @@ const btn = (a, k, t = '', v = '', cls = '') =>
   '" data-v="' +
   esc(v) +
   '" title="' +
-  esc(t || a) +
+  esc(t || labels[a] || a) +
+  '\x22 aria-label=\x22' +
+  esc(t || labels[a] || a) +
   '">' +
   (k ? icon(k) : '') +
   (t ? '<span class="ell">' + esc(t) + '</span>' : '') +
@@ -130,6 +151,7 @@ async function openRoot(op = 'open', root) {
   marked.clear()
   viewState = { hidden: [], solo: '' }
   s = r
+  if (typeof fileQuery !== 'undefined') fileQuery = ''
   query = filter = selected = ''
   limit = 400
   viewer = currentFile = details = null
@@ -162,8 +184,13 @@ async function change(op, data = {}, prompt) {
   $('footer').textContent = 'Git · ' + op + ' …'
   let error
   try {
-    await api(op, data)
-    if (op === 'commit') draft[s.root] = ''
+    if (['fetch', 'pull', 'push', 'pushTag', 'submodule', 'lfs'].includes(op))
+      await cloneWithProgress(data, op)
+    else await api(op, data)
+    if (op === 'commit') {
+      draft[s.root] = ''
+      fileQuery = ''
+    }
   } catch (e) {
     error = e
   }
@@ -179,7 +206,7 @@ function render() {
   document.body.classList.toggle('home', !s)
   document.title = (s ? s.name + ' · ' : '') + 'Fjord'
   $('#tabs').innerHTML =
-    btn('home', 'GitFork', 'Fjord', '', 'brand') +
+    '<button class="brand" data-a="home" title="Fjord 홈"><img src="mark.png" alt="">Fjord</button>' +
     tabs
       .map(
         (t) =>
@@ -198,7 +225,7 @@ function render() {
   if (!s) {
     center.innerHTML =
       '<div class="start"><div class="hot">' +
-      icon('GitFork', 46) +
+      '<img class="splash" src="mark.png" alt="Fjord">' +
       '</div><h2>저장소에서 시작하기</h2><div class="choices">' +
       btn('new', 'FolderOpen', '저장소 열기') +
       btn('clone', 'Cloud', '원격 복제') +
@@ -299,7 +326,7 @@ function sidebar() {
   side.innerHTML =
     '<div class="bar">' +
     icon('ListFilter') +
-    '<input id="filter" placeholder="참조 필터" value="' +
+    '<input id="filter" aria-label="참조 필터" placeholder="참조 필터" value="' +
     esc(filter) +
     '"></div>' +
     group('로컬', 'GitBranch', refs('heads', 'GitBranch'), 'branch') +
@@ -310,6 +337,7 @@ function sidebar() {
       'remote',
     ) +
     group('협업', 'GitPullRequest', [
+      btn('prStacks', 'GitFork', 'PR 스택'),
       btn('exchange', 'Layers', '팀 공유'),
       btn('integrations', 'Globe', '외부 서비스'),
       btn('reviews', 'GitPullRequest', 'Pull Requests'),
@@ -355,13 +383,15 @@ function graph() {
   center.innerHTML =
     '<div class="bar">' +
     icon('Search', 15) +
-    '<input id="search" placeholder="커밋 메시지, 작성자, SHA 검색" value="' +
+    '<input id="search" aria-label="커밋 검색" placeholder="커밋 메시지, 작성자, SHA 검색" value="' +
     esc(query) +
     '">' +
+    (viewState.expanded?.length ? btn('collapsePaths', 'Minus', '접기') : '') +
     btn('allSearch', 'History', '전체 이력') +
     btn('columnMenu', 'SlidersHorizontal') +
     '</div><div id="scroll"></div>'
   $('#search').oninput = (e) => {
+    viewState.expanded = []
     query = e.target.value
     rows()
   }
@@ -394,6 +424,9 @@ function rows() {
     if ((solo && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
+  if (viewState.expanded) for (const id of viewState.expanded) all.add(id)
+  const stride = typeof pref === 'undefined' ? 28 : pref.density || 28
+  box.style.setProperty('--stride', stride + 'px')
   const visible = q || solo || hidden.size ? projected(s.log, all) : s.log
   const lanes = layout(visible),
     width = Math.max(70, ...lanes.map((l) => l.width * 17 + 20))
@@ -406,8 +439,8 @@ function rows() {
     color = (i) => colors[i % colors.length]
   const compact = document.body.classList.contains('compact')
   box.style.setProperty('--lanes', width + 'px')
-  box.style.setProperty('--ref', '142px')
-  box.style.setProperty('--minimum', width + (compact ? 292 : innerWidth <= 1250 ? 377 : 584) + 'px')
+  box.style.setProperty('--ref', innerWidth < 1251 ? '124px' : '146px')
+  box.style.setProperty('--minimum', width + (compact ? 276 : innerWidth <= 1250 ? 339 : 520) + 'px')
   const head =
     '<div class="row cols">' +
     ['브랜치 / 태그', '그래프', '커밋 메시지', '작성자', '날짜', 'SHA']
@@ -453,7 +486,11 @@ function rows() {
     const svg =
       '<svg width="' +
       width +
-      '" height="32">' +
+      '" height="' +
+      stride +
+      '" viewBox="0 0 ' +
+      width +
+      ' 32" preserveAspectRatio="none">' +
       lines +
       '<circle cx="' +
       x(l.i) +
@@ -473,6 +510,7 @@ function rows() {
           '" class="pill" style="color:' +
           (r.type === 'tags' ? '#efbe73' : col) +
           '">' +
+          icon(r.type === 'tags' ? 'Tag' : r.type === 'heads' ? 'Laptop' : 'Cloud', 12) +
           esc(r.name) +
           '</span>',
       )
@@ -490,6 +528,11 @@ function rows() {
       '</span>' +
       svg +
       '<span class="ell">' +
+      (c.indirect
+        ? '<span title="숨긴 부모 경로 펼치기" class="expandPath" data-a="expandPath" data-v="' +
+          c.id +
+          '">···</span>'
+        : '') +
       esc(c.title) +
       '</span><span class="author"><i class="avatar">' +
       esc(c.author[0]) +
@@ -515,21 +558,21 @@ function rows() {
     head +
     wip +
     '<div id="windowed" style="position:relative;height:' +
-    matches.length * 32 +
+    matches.length * stride +
     'px"></div>' +
     more()
   const container = $('#windowed')
   let last = -1
   function paint() {
-    const start = Math.max(0, Math.floor(box.scrollTop / 32) - 12)
+    const start = Math.max(0, Math.floor(box.scrollTop / stride) - 12)
     if (last === start) return
     last = start
     container.innerHTML =
       '<div style="position:absolute;top:' +
-      start * 32 +
+      start * stride +
       'px;width:100%">' +
       matches
-        .slice(start, start + Math.ceil(box.clientHeight / 32) + 26)
+        .slice(start, start + Math.ceil(box.clientHeight / stride) + 26)
         .map(row)
         .join('') +
       '</div>'
@@ -538,7 +581,7 @@ function rows() {
   box.jump = (id) => {
     const idx = matches.findIndex(([c]) => c.id === id)
     if (idx >= 0) {
-      box.scrollTop = idx * 32
+      box.scrollTop = idx * stride
       paint()
     }
   }
@@ -552,12 +595,18 @@ function right() {
       btn('wip', 'ChevronRight', '작업 변경') +
       grow +
       btn('copy', 'Copy', selected.slice(0, 8), selected) +
-      '</div><div class="pad"><h3>' +
+      '</div><div class="pad commitInfo"><div class="byline"><i class="avatar">' +
+      esc(c.author[0]) +
+      '</i><strong>' +
+      esc(c.author) +
+      '</strong>' +
+      grow +
+      '<time>' +
+      new Date(c.time * 1000).toLocaleDateString() +
+      '</time></div><h3>' +
       esc(c.title) +
       '</h3><p class="dim">' +
-      esc(c.author) +
-      ' · ' +
-      new Date(c.time * 1000).toLocaleString() +
+      (c.parents || []).map((p) => btn('commitRow', 'GitCommitHorizontal', p.slice(0, 7), p)).join('') +
       '</p><p style="white-space:pre-wrap">' +
       esc(details.body.split('\n').slice(1).join('\n').trim()) +
       '</p>' +
@@ -565,7 +614,11 @@ function right() {
       '</div><div class="bar">변경 파일 ' +
       details.files.length +
       '</div>' +
-      details.files.map((n) => btn('past', 'FileText', n, n, 'file')).join('')
+      (typeof fileControls === 'function' ? fileControls() : '') +
+      '<div class="pastFiles">' +
+      details.files.map((n) => btn('past', 'FileText', n, n, 'file')).join('') +
+      '</div>'
+    if (typeof organizeFiles === 'function') organizeFiles()
     return
   }
   const group = (cached) => {
@@ -618,6 +671,7 @@ function right() {
         btn('abort', 'X', '중단') +
         '</div>'
       : '') +
+    (typeof fileControls === 'function' ? fileControls() : '') +
     group(false) +
     group(true) +
     '<div class="editor"><input id="message" aria-label="커밋 요약" placeholder="요약" value="' +
@@ -633,6 +687,7 @@ function right() {
     btn('commitPush', 'ArrowUpFromLine') +
     '</div>' +
     '</div>'
+  if (typeof organizeFiles === 'function') organizeFiles()
   $('#description').oninput = $('#message').oninput = () => (draft[s.root] = commitText())
 }
 async function choose(id) {
@@ -659,6 +714,8 @@ async function show(op, data, title) {
   const ticket = ++serial,
     source = await api(op, data)
   if (ticket !== serial) return
+  if (op === 'diff' && /^Binary files .* differ$/m.test(source))
+    return binaryView(data.name, data.id ? 'past' : data.cached ? 'cached' : 'working')
   viewer = { op, data, source }
   let i = 0,
     line = -1
@@ -969,9 +1026,13 @@ async function act(a, v = '', x, y) {
     return change(
       a,
       {},
-      a === 'undo'
-        ? '최근 로컬 커밋을 취소하고 변경을 스테이징 상태로 둘까요?'
-        : '취소한 커밋을 다시 적용할까요?',
+      (await api('undoKind')) === 'index'
+        ? a === 'undo'
+          ? '직전 스테이징 상태로 되돌릴까요?'
+          : '스테이징 변경을 다시 적용할까요?'
+        : a === 'undo'
+          ? '최근 로컬 커밋을 취소하고 변경을 스테이징 상태로 둘까요?'
+          : '취소한 커밋을 다시 적용할까요?',
     )
   if (a === 'reflog' && !s.undo.length) return toast('표시할 기록이 없습니다.')
   if (a === 'reflog')
@@ -1339,15 +1400,15 @@ async function rebasePlan(id) {
     )
   }
 }
-async function hostingView(kind, number) {
-  const provider = localStorage.fjordProvider || 'github',
+async function hostingView(kind, number, override) {
+  const provider = override || localStorage.fjordProvider || 'github',
     ticket = ++serial
   const result = await api('hosting', { provider, kind, number })
   if (ticket !== serial) return
   viewer = { source: result.map((r) => r.url).join('\n') }
   center.innerHTML =
     '<div class="bar">' +
-    btn(number ? kind : 'back', 'X') +
+    btn(override ? 'prStacks' : number ? kind : 'back', 'X') +
     ' ' +
     (provider === 'github' ? 'GitHub' : 'GitLab') +
     ' · ' +
@@ -1363,10 +1424,12 @@ async function hostingView(kind, number) {
                 esc(r.title) +
                 '</h3>' +
                 btn('copy', 'Copy', '링크 복사', r.url) +
-                (kind === 'reviews'
-                  ? btn('comment', 'FileText', '댓글', r.id) + btn('approve', 'Check', '승인', r.id)
-                  : btn('closeIssue', 'X', '이슈 닫기', r.id) +
-                    btn('reopenIssue', 'Undo', '다시 열기', r.id)) +
+                (override && override !== (localStorage.fjordProvider || 'github')
+                  ? ''
+                  : kind === 'reviews'
+                    ? btn('comment', 'FileText', '댓글', r.id) + btn('approve', 'Check', '승인', r.id)
+                    : btn('closeIssue', 'X', '이슈 닫기', r.id) +
+                      btn('reopenIssue', 'Undo', '다시 열기', r.id)) +
                 '<p style="white-space:pre-wrap">' +
                 esc(r.body) +
                 '</p></div>'
@@ -1398,7 +1461,7 @@ function splitDiff(source) {
     pane.append(row)
   }
   function flush() {
-    for (let i = 0; i < Math.max(removed.length, added.length); i++) append(removed[i] || '', added[i] || '')
+    for (const [a, b] of alignChanges(removed, added)) append(removed[a] || '', added[b] || '')
     removed = []
     added = []
   }

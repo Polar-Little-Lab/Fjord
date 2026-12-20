@@ -14,6 +14,8 @@ function multiSelect(id, range) {
   $$('.row[data-a=commitRow]').forEach((b) => b.classList.toggle('marked', marked.has(b.dataset.v)))
 }
 function extendMenu(items, a, v) {
+  if (a === 'commitRow' && (query || viewState.solo || viewState.hidden.length))
+    items.unshift(['expandPath', '숨긴 부모 경로 펼치기', v])
   if (a === 'commitRow' && marked.size > 1)
     items.unshift(['cherries', '선택한 ' + marked.size + '개 Cherry-pick'])
   if (a === 'ref') {
@@ -29,6 +31,9 @@ function extendMenu(items, a, v) {
       items.push(['remoteSwitch', '추적 브랜치 만들기', r.name], ['remoteDrop', '원격 브랜치 삭제', r.name])
     if (r.type === 'tags') items.push(['tagDrop', '원격 태그 삭제', r.name])
   }
+  if (a === 'submodule') items.push(['modulePointer', '포인터 SHA 스테이징', v])
+  if (a === 'tree') items.push(['treeGroup', '모든 워크트리를 탭 그룹으로 열기'])
+  if (a === 'past') items.push(['binaryView', '바이트 비교', JSON.stringify([v, a])])
   if (a === 'stored') items.push(['stashFiles', '파일별 복원', v], ['stashRename', '메시지 변경', v])
   if (a === 'open')
     items.push(['alias', '별칭 설정', v], ['favorite', '즐겨찾기 전환', v], ['groupRepo', '그룹에 추가', v])
@@ -38,6 +43,7 @@ function extendMenu(items, a, v) {
       ['externalDiff', '외부 비교 도구', v],
       ['externalEditor', '외부 편집기', v],
       ['edit', '파일 편집', v],
+      ['binaryView', '바이트 비교', JSON.stringify([v, a])],
       ['filePatch', '패치 내보내기', v],
     )
     if (a === 'working' && s.changes.some((f) => f.name === v && f.x !== '?' && !f.conflict))
@@ -90,8 +96,21 @@ function download(text, name) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 2000)
 }
-async function editor(name, create = false) {
-  const previous = create ? '' : await api('read', { name })
+async function editor(name, create = false, charset = 'utf8') {
+  let previous = ''
+  if (!create)
+    try {
+      previous = await api('read', { name, charset })
+    } catch (e) {
+      return options(e.message, [
+        ...['utf8', 'cp949', 'shift_jis', 'utf16le', 'utf16be', 'windows1252'].map((c) => [
+          'encodedEdit',
+          c,
+          JSON.stringify([name, c]),
+        ]),
+        ['binaryView', '바이트 비교', JSON.stringify([name, 'working'])],
+      ])
+    }
   modal(
     name,
     '<textarea class="codeEdit" spellcheck="false"></textarea><button class="primary" id="saveEdit">저장</button>',
@@ -101,11 +120,19 @@ async function editor(name, create = false) {
   $('#saveEdit').onclick = () => {
     const value = $('.codeEdit').value.replace(/\n/g, previous.includes('\r\n') ? '\r\n' : '\n')
     dialog.close()
-    change(create ? 'create' : 'save', { name, value, previous }).catch((e) => toast(e.message))
+    change(create ? 'create' : 'save', { name, value, previous, charset }).catch((e) => toast(e.message))
   }
 }
 async function conflict(name) {
-  const { ours, theirs, work, base } = await api('conflict', { name })
+  const info = await api('conflictInfo', { name })
+  if (info.binary) return sidePicker(name, info)
+  let versions
+  try {
+    versions = await api('conflict', { name })
+  } catch {
+    return sidePicker(name, info)
+  }
+  const { ours, theirs, work, base } = versions
   modal(
     '충돌 해결 · ' + name,
     '<div class="tri">' +
@@ -184,6 +211,7 @@ function settings() {
     ['language', '한국어 / English · 주 화면'],
     ['theme', '테마 · ' + (pref.light ? '밝게' : '어둡게')],
     ['zoom', '화면 배율'],
+    ['density', '그래프 행 간격'],
     ['fetchInterval', '자동 Fetch 주기 · ' + (pref.fetch || 0) + '분'],
     ['restoreTabs', '시작 시 탭 복원 · ' + (pref.restore ? '켜짐' : '꺼짐')],
     ['left', '좌측 패널 토글'],
@@ -193,6 +221,8 @@ function settings() {
     ['profiles', '프로필 관리'],
     ['shellOptions', '터미널 셸 선택'],
     ['version', 'Fjord 버전 정보'],
+    ['shortcuts', '추가 단축키 설정'],
+    ...(s ? [['checkUpdate', 'GitHub 업데이트 확인']] : []),
     ['diagnostics', '시스템 정보'],
     ['keys', '키보드 단축키'],
     ...(s
@@ -204,7 +234,11 @@ function settings() {
           ['sshReset', 'SSH 기본값 복원'],
           ['signkey', '서명 키 지정'],
           ['template', '커밋 메시지 템플릿'],
-          ['hooks', 'Git 훅 목록'],
+          ['hooks', 'Git 훅 관리 · 실행 기록'],
+          ['predictMany', '여러 브랜치 충돌 검사'],
+          ['treeGroup', '워크트리 탭 그룹 열기'],
+          ['accountCenter', 'GitHub · GitLab 계정'],
+          ['prStacks', 'PR 스택 관리'],
           ['sparse', 'Sparse Checkout 경로'],
           ['sparseOff', 'Sparse Checkout 해제'],
           ['backups', '파일 복구본'],
@@ -254,11 +288,13 @@ const extra = {
     for (const t of pref.groups[v]) await openRoot('open', t)
   },
   solo: (v) => {
+    viewState.expanded = []
     viewState.solo = viewState.solo ? '' : v
     viewState.hidden = viewState.hidden.filter((x) => x !== v)
     graph()
   },
   hideRef: (v) => {
+    viewState.expanded = []
     viewState.solo = ''
     const h = viewState.hidden
     viewState.hidden = h.includes(v) ? h.filter((x) => x !== v) : h.concat(v)
@@ -796,11 +832,11 @@ Object.assign(extra, {
     ),
   sshReset: () => change('sshReset', {}, '이 저장소의 SSH 명령 설정을 제거할까요?'),
 })
-async function cloneWithProgress(data) {
+async function cloneWithProgress(data, op = 'clone') {
   const job = crypto.randomUUID()
   modal(
-    '저장소 복제',
-    '<p id="cloneStatus">연결 중…</p><progress id="cloneBar" max="100"></progress><button id="stopClone">복제 중단</button>',
+    op === 'clone' ? '저장소 복제' : 'Git · ' + op,
+    '<p id="cloneStatus">연결 중…</p><progress id="cloneBar" max="100"></progress><button id="stopClone">작업 중단</button>',
   )
   const status = $('#cloneStatus'),
     bar = $('#cloneBar')
@@ -816,7 +852,12 @@ async function cloneWithProgress(data) {
     if (match) bar.value = +match[1]
   }, 400)
   try {
-    return await api('clone', { ...data, job })
+    return await api(op, { ...data, job })
+  } catch (e) {
+    if (status.isConnected) dialog.close()
+    if (op === 'fetch' && !/중단/.test(e.message) && confirm(e.message + '\nFetch를 다시 시도할까요?'))
+      return cloneWithProgress(data, op)
+    throw e
   } finally {
     clearInterval(timer)
     if (status.isConnected) dialog.close()
@@ -855,6 +896,39 @@ async function exchangeView() {
     true,
   )
   const feed = $('#feed')
+  const watch = document.createElement('button')
+  watch.textContent = '30초마다 새 항목 확인'
+  feed.before(watch)
+  let interval
+  watch.onclick = () => {
+    if (interval) {
+      clearInterval(interval)
+      interval = null
+      watch.textContent = '30초마다 새 항목 확인'
+      return
+    }
+    watch.textContent = '자동 확인 중지'
+    interval = setInterval(async () => {
+      if (!dialog.open || !feed.isConnected || s?.root !== root) {
+        clearInterval(interval)
+        return
+      }
+      if (waiting) return
+      try {
+        const latest = await api('feed', channelFor())
+        if (latest[0]?.id !== entries[0]?.id && feed.isConnected && dialog.open) {
+          clearInterval(interval)
+          watch.textContent = '새 항목 보기'
+          watch.onclick = () => go('exchange')
+        }
+      } catch {
+        clearInterval(interval)
+        interval = null
+        watch.textContent = '연결 실패 · 다시 확인'
+      }
+    }, 30000)
+  }
+  dialog.addEventListener('close', () => clearInterval(interval), { once: true })
   for (const item of entries) {
     const b = document.createElement('button')
     b.className = 'choice'

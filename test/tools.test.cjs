@@ -191,3 +191,145 @@ test('binary image comparison distinguishes HEAD, index and worktree', async (t)
   assert.deepEqual(await values('cached'), [1, 2])
   assert.deepEqual(await values('working'), [2, 3])
 })
+test('partial new file without trailing newline keeps an exact index blob', async (t) => {
+  const { cmd, g, root } = await setup(t)
+  const name = 'eof.txt'
+  await fs.writeFile(path.join(root, name), 'skip\nlast')
+  const source = await cmd('diff', { name, untracked: true })
+  await cmd('hunk', { name, source, index: 0, lines: [1], untracked: true })
+  assert.equal(await g('show', ':' + name), 'last')
+  await cmd('undo')
+  assert.equal(await g('ls-files', '--', name), '')
+  await cmd('redo')
+  assert.equal(await g('show', ':' + name), 'last')
+})
+test('replace final line without newline and unstage while preserving worktree', async (t) => {
+  const { cmd, g, root, name } = await setup(t)
+  await fs.writeFile(path.join(root, name), 'one\nold')
+  await g('commit', '-am', 'no newline')
+  await fs.writeFile(path.join(root, name), 'one\nnew')
+  for (const cached of [false, true]) {
+    const source = await cmd('diff', { name, cached })
+    await cmd('hunk', { name, source, index: 0, lines: [1, 3], cached })
+    assert.equal(await g('show', ':' + name), cached ? 'one\nold' : 'one\nnew')
+  }
+})
+test('legacy encodings round trip, reject loss and recover original bytes', async (t) => {
+  const { root, cmd, name } = await setup(t)
+  const iconv = require('iconv-lite'),
+    charset = 'cp949',
+    previous = '한글 파일\r\n'
+  const bytes = iconv.encode(previous, charset)
+  await fs.writeFile(path.join(root, name), bytes)
+  assert.equal(await cmd('read', { name, charset }), previous)
+  await assert.rejects(cmd('save', { name, charset, previous, value: '🧸' }))
+  await cmd('save', { name, charset, previous, value: '테스트' })
+  const [{ id }] = await cmd('backups')
+  await cmd('recoverFile', { id })
+  assert.deepEqual(await fs.readFile(path.join(root, name + '.restored-' + id.slice(0, 6))), bytes)
+})
+test('binary diff shows changed offsets, missing bytes and lengths', async (t) => {
+  const { root, cmd, name, g } = await setup(t)
+  await fs.writeFile(path.join(root, name), Buffer.from([0, 1, 3]))
+  await g('add', '.')
+  await fs.writeFile(path.join(root, name), Buffer.from([0, 2]))
+  const r = await cmd('binary', { name, mode: 'working' })
+  assert.equal(r.count, 2)
+  assert.deepEqual(r.sizes, [3, 2])
+  assert.deepEqual(r.rows, [[0, [0, 1, 3], [0, 2]]])
+})
+test('conflict side checks stale worktree and backs up binary contents', async (t) => {
+  const { root, cmd, name, g } = await setup(t)
+  const write = (i) => fs.writeFile(path.join(root, name), Buffer.from([0, i]))
+  await g('switch', '-c', 'feature')
+  await write(1)
+  await g('commit', '-am', 'a')
+  await g('switch', 'main')
+  await write(2)
+  await g('commit', '-am', 'b')
+  const [p] = await cmd('predictMany', { names: ['feature'] })
+  assert.ok(p.files.length)
+  await assert.rejects(g('merge', 'feature'))
+  const data = await cmd('conflictInfo', { name })
+  assert.equal(data.binary, true)
+  await write(3)
+  await assert.rejects(cmd('selectSide', { ...data, name, side: '3' }))
+  await cmd('selectSide', { ...(await cmd('conflictInfo', { name })), name, side: '3' })
+  assert.deepEqual(await fs.readFile(path.join(root, name)), Buffer.from([0, 1]))
+  assert.equal(await g('ls-files', '-u'), '')
+})
+test('hook editor validates target, logs commit hook and detects stale changes', async (t) => {
+  const { cmd, name, root, g } = await setup(t)
+  const hook = { name: 'pre-commit', value: '#!/bin/sh\nexit 0\n', previous: null }
+  await cmd('hookWrite', hook)
+  await assert.rejects(cmd('hookWrite', hook))
+  await assert.rejects(cmd('hookRead', { name: '../config' }))
+  await fs.writeFile(path.join(root, name), 'test')
+  await g('add', '.')
+  await cmd('commit', { value: 'test' })
+  const { history } = await cmd('hookList')
+  assert.ok(history.some((r) => r.hook === 'pre-commit' && r.code === 0))
+})
+test('align inserted lines and highlight consecutive replacements', () => {
+  const align = require('../ui/align.js')
+  const a = ['-const left = 10', '-const right = 12'],
+    b = ['+// new', '+const left = 20', '+const right = 24']
+  assert.deepEqual(align(a, b), [
+    [null, 0],
+    [0, 1],
+    [1, 2],
+  ])
+  const rows = require('../highlight.cjs')({
+    name: 'test.js',
+    value: ['@@ -1,2 +1,3 @@', ...a, ...b].join('\n'),
+  })
+  for (const i of [1, 2, 4, 5]) assert.ok(rows[i].some(([, c]) => c.includes('wordChange')))
+})
+test('stack base validates inputs and private updates use the intended project', () => {
+  const { command } = require('../integrations.cjs')
+  assert.throws(() => command({ op: 'changeBase', number: '--help', value: 'main' }))
+  assert.throws(() => command({ op: 'changeBase', number: 1, value: '--help' }))
+  assert.ok(command({ op: 'updates' }).includes('Polar-Little-Lab/Fjord'))
+})
+test('submodule pointer updates the index without moving submodule HEAD', async (t) => {
+  const { root, g, cmd } = await setup(t)
+  const folder = path.join(root, 'module')
+  await g('init', '-b', 'main', 'module')
+  const m = (...args) => git(folder, args)
+  await m('config', 'user.email', 'test@example.org')
+  await m('config', 'user.name', 'Test')
+  await m('commit', '--allow-empty', '-m', 'A')
+  const first = (await m('rev-parse', 'HEAD')).trim()
+  await m('commit', '--allow-empty', '-m', 'B')
+  const last = await m('rev-parse', 'HEAD')
+  await g('add', 'module')
+  await cmd('modulePointer', { name: 'module', value: first })
+  assert.equal((await g('rev-parse', ':module')).trim(), first)
+  assert.equal(await m('rev-parse', 'HEAD'), last)
+})
+test('conflicted picks can continue to a later reword in this session', async (t) => {
+  const { root, g, cmd, name } = await setup(t)
+  const id = (await g('rev-parse', 'HEAD')).trim()
+  for (const message of ['A', 'B']) {
+    await fs.writeFile(path.join(root, name), message + '\n')
+    await g('commit', '-am', message)
+  }
+  await fs.writeFile(path.join(root, 'C'), 'C')
+  await g('add', 'C')
+  await g('commit', '-m', 'C')
+  const [a, b, c] = await cmd('plan', { id })
+  c.action = 'reword'
+  c.message = 'renamed'
+  await assert.rejects(cmd('rewrite', { id, head: c.id, plan: [b, a, c] }))
+  assert.equal((await state(root)).progress, 'rebase')
+  await fs.writeFile(path.join(root, name), 'B\n')
+  await g('add', name)
+  try {
+    await cmd('progress', { name: 'rebase', mode: 'continue' })
+  } catch {
+    await fs.writeFile(path.join(root, name), 'A\n')
+    await g('add', name)
+    await cmd('progress', { name: 'rebase', mode: 'continue' })
+  }
+  assert.equal((await g('log', '-1', '--format=%s')).trim(), 'renamed')
+})

@@ -6,6 +6,7 @@ if (process.argv[2] === '--message') {
   const gitPath = (name) =>
     cp.execFileSync('git', ['rev-parse', '--git-path', 'rebase-merge/' + name], { encoding: 'utf8' }).trim()
   const done = fs.readFileSync(gitPath('done'), 'utf8').trim().split('\n').at(-1)
+  if (!/^(reword|r) /.test(done)) process.exit(0)
   const ref = done.split(/\s+/)[1]
   const entry = plan.find((c) => c.action === 'reword' && c.id.startsWith(ref))
   if (!entry?.message) throw Error('Commit changed during reword')
