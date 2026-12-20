@@ -124,8 +124,8 @@ function commandSearch(commands) {
             esc(label) +
             '</span>' +
             grow +
-            (group === '명령' && shortcuts[action]
-              ? keycaps(mod + '+' + shortcuts[action])
+            (group === '명령' && (shortcuts[action] || shortcutId(pref.bindings?.[action]))
+              ? keycaps(shortcutLabel(pref.bindings?.[action]) || mod + '+' + shortcuts[action])
               : '<small>' + esc(hint || group) + '</small>') +
             '</button>',
         )

@@ -95,7 +95,7 @@ function shortcutGroups() {
       '사용자 지정',
       Object.entries(bindingNames).map(([action, name]) => [
         name,
-        pref.bindings?.[action] ? alt + '+Shift+' + pref.bindings[action].slice(3) : '',
+        shortcutLabel(pref.bindings?.[action]),
         action,
       ]),
     ],
@@ -212,16 +212,30 @@ function shortcutSheet(custom = false) {
     if (!b) return
     const key = b.dataset.edit
     if (!Object.hasOwn(bindingNames, key)) return
+    if (body.querySelector('.keyEdit')) {
+      draw()
+      return body.querySelector('[data-edit="' + key + '"]')?.click()
+    }
     const old = pref.bindings?.[key]
     const editor = document.createElement('div')
     editor.className = 'keyEdit'
     editor.innerHTML =
-      '<input aria-label="영문 키" maxlength="1" placeholder="A–Z"><button>저장</button>' +
+      '<input aria-label="새 단축키" placeholder="키 조합 입력" autocomplete="off"><button>저장</button>' +
       (old ? '<button>해제</button>' : '') +
       '<button>취소</button><small role="alert"></small>'
     b.replaceWith(editor)
     const input = editor.querySelector('input')
-    input.value = old?.slice(3) || ''
+    let recorded = shortcutId(old)
+    input.value = shortcutLabel(old)
+    input.oninput = () => {
+      recorded = /^[a-z]$/i.test(input.value) ? 'Alt+Shift+Key' + input.value.toUpperCase() : ''
+    }
+    const help = document.createElement('span')
+    help.className = 'keyHelp dim'
+    help.textContent = isAppleKeyboard
+      ? 'Option, Option+Shift, ⌘+Shift 또는 기능 키'
+      : 'Alt, Alt+Shift, Ctrl+Shift 또는 기능 키'
+    editor.append(help)
     input.select()
     function finish(code) {
       pref.bindings ??= {}
@@ -232,12 +246,15 @@ function shortcutSheet(custom = false) {
       body.querySelector('[data-edit="' + key + '"]')?.focus()
     }
     const save = () => {
-      const code = 'Key' + input.value.toUpperCase()
-      const duplicate = Object.keys(bindingNames).find((k) => k !== key && pref.bindings?.[k] === code)
-      if (!/^[a-z]$/i.test(input.value) || duplicate) {
+      const code = recorded
+      const duplicate =
+        code && Object.keys(bindingNames).find((k) => k !== key && shortcutId(pref.bindings?.[k]) === code)
+      if (!code || duplicate || reservedShortcut(code)) {
         editor.querySelector('small').textContent = duplicate
           ? bindingNames[duplicate] + '에 이미 지정됨'
-          : '영문 한 글자를 입력하세요.'
+          : reservedShortcut(code)
+            ? '기본 단축키로 사용 중입니다.'
+            : '조합 키와 영문·숫자 또는 기능 키를 누르세요.'
         return input.select()
       }
       finish(code)
@@ -251,8 +268,22 @@ function shortcutSheet(custom = false) {
         e.preventDefault()
         e.stopPropagation()
         if (e.key === 'Enter') save()
-        else draw()
+        else {
+          draw()
+          body.querySelector('[data-edit="' + key + '"]')?.focus()
+        }
+        return
       }
+      if (e.key === 'Tab' || e.isComposing || ['Alt', 'Control', 'Meta', 'Shift'].includes(e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
+      recorded = readShortcut(e)
+      input.value = shortcutLabel(recorded)
+      editor.querySelector('small').textContent = reservedShortcut(recorded)
+        ? '기본 단축키로 사용 중입니다.'
+        : recorded
+          ? ''
+          : '다른 키 조합을 선택하세요.'
     }
   }
   draw()

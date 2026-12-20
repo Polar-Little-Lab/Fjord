@@ -40,6 +40,16 @@ async function run() {
     await page.click('dialog .primary')
     await page.waitForSelector('#scroll')
     console.log('PASS Electron opened repository')
+    await page.evaluate(() => act('shortcuts'))
+    await page.click('[data-edit=palette]')
+    await page.keyboard.press('Alt+Shift+9')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('[data-edit=palette] kbd')
+    await page.keyboard.press('Escape')
+    await page.focus('#message')
+    await page.keyboard.press('Alt+Shift+9')
+    if (await page.locator('#findOption').isVisible()) throw Error('custom key intercepted message editing')
+    await page.locator('[data-a=wip]').first().focus()
     await app.evaluate(
       ({ app }, sha) => app.emit('open-url', { preventDefault() {} }, 'fjord://commit/' + sha),
       sha,
@@ -116,6 +126,10 @@ async function run() {
     await again.waitForSelector('#scroll', { timeout: 8000 })
     await again.waitForFunction(() => s.name.startsWith('fjord-desktop-') && tabs.length === 2)
     console.log('PASS desktop session restore')
+    await again.locator('[data-a=wip]').first().focus()
+    await again.keyboard.press('Alt+Shift+9')
+    await again.waitForSelector('#findOption', { timeout: 5000 })
+    console.log('PASS custom key persistence, dispatch and input isolation')
   } finally {
     await app.close()
     await rm(profile, { recursive: true, force: true, maxRetries: 4 })

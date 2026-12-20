@@ -1021,7 +1021,7 @@ document.addEventListener(
       go('close', s.root)
       return
     }
-    if (mod && k === 'f' && viewer && $('pre')) a = 'findDiff'
+    if (mod && !e.shiftKey && k === 'f' && viewer && $('pre')) a = 'findDiff'
     if (mod && e.altKey && (k === 'f' || e.code === 'KeyF') && s) a = 'branches'
     if (mod && e.shiftKey && k === 'h' && s) a = 'files'
     if (mod && k === 'enter' && e.shiftKey && $('#message') && s) {

@@ -859,8 +859,13 @@ dialog[open]:has(#keyRows) {
   flex-wrap: wrap;
   gap: 6px;
 }
+.keyHelp {
+  width: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .keyEdit input {
-  width: 54px;
+  width: 100%;
   min-height: 30px;
   padding: 4px 8px;
 }

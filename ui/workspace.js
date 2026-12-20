@@ -452,7 +452,31 @@ Object.assign(extra, {
 })
 const bindingNames = {
   palette: '명령 검색',
-  branches: '브랜치 찾기',
+  branches: '참조 필터',
+  branchPicker: '브랜치 전환',
+  branch: '브랜치 생성',
+  tag: '태그 생성',
+  treeAdd: '워크트리 생성',
+  allSearch: '전체 이력 상세 검색',
+  wip: '작업 폴더',
+  reflog: 'Reflog',
+  historyBackups: '이력 복구',
+  backups: '파일 복구본',
+  launch: 'Launchpad',
+  hooks: 'Git 훅 관리',
+  hookHistory: '훅 실행 기록',
+  keys: '키보드 단축키',
+  home: '새 탭',
+  reopenTabs: '최근 닫은 탭 복원',
+  workspaces: '워크스페이스',
+  orgs: 'GitHub 조직 및 팀',
+  exchange: '팀 공유',
+  accountCenter: '연동 계정',
+  diagnostics: '시스템 정보',
+  checkUpdate: '릴리스 내역',
+  new: '저장소 열기',
+  clone: '저장소 복제',
+  init: '새 저장소',
   search: '이력 검색',
   files: '파일 탐색기',
   terminal: '터미널',
@@ -463,7 +487,31 @@ const bindingNames = {
   prStacks: 'PR 스택',
   predictMany: '충돌 검사',
 }
-document.addEventListener(
+// Legacy KeyQ values are Alt+Shift bindings. Use physical key codes across keyboard layouts.
+function shortcutId(value) {
+  if (typeof value !== 'string') return ''
+  if (/^Key[A-Z]$/.test(value)) return 'Alt+Shift+' + value
+  return /^(?:(?:Alt(?:\+Shift)?|Mod\+Shift)\+(?:Key[A-Z]|Digit[0-9])|F(?:[1-9]|1[0-2]))$/.test(value)
+    ? value
+    : ''
+}
+function readShortcut(e) {
+  const mod = e.ctrlKey || e.metaKey
+  if (e.getModifierState?.('AltGraph') || (mod && e.altKey) || (e.metaKey && e.ctrlKey)) return ''
+  return shortcutId(
+    [mod ? 'Mod' : e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', e.code].filter(Boolean).join('+'),
+  )
+}
+function reservedShortcut(id) {
+  return /^(?:F(?:2|5|7|10|11|12)|Mod\+Shift\+(?:Key[BFHMNOSTUWZ]|Digit[1-9]))$/.test(id)
+}
+function shortcutLabel(value) {
+  return shortcutId(value)
+    .replace('Mod', isAppleKeyboard ? '⌘' : 'Ctrl')
+    .replace('Alt', isAppleKeyboard ? 'Option' : 'Alt')
+    .replace(/Key|Digit/, '')
+}
+window.addEventListener(
   'keydown',
   (e) => {
     if (
@@ -471,18 +519,18 @@ document.addEventListener(
       waiting ||
       e.isComposing ||
       dialog.open ||
-      e.target.closest('input,textarea,[contenteditable],#terminalPanel') ||
-      !e.altKey ||
-      !e.shiftKey ||
-      e.ctrlKey ||
-      e.metaKey
+      !menu.hidden ||
+      e.target.closest?.('input,textarea,select,[contenteditable],#terminalPanel')
     )
       return
-    const a = Object.keys(bindingNames).find((k) => pref.bindings?.[k] === e.code)
-    if (a) {
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && !/^F\d+$/.test(e.code)) return
+    const id = readShortcut(e)
+    if (!id || reservedShortcut(id)) return
+    const action = Object.keys(bindingNames).find((k) => shortcutId(pref.bindings?.[k]) === id)
+    if (action) {
       e.preventDefault()
       e.stopImmediatePropagation()
-      go(a)
+      if (!e.repeat) go(action)
     }
   },
   true,
