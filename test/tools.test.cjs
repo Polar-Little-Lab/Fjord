@@ -148,6 +148,13 @@ test('shared feed on a bare remote preserves local HEAD and index', async (t) =>
     ['workspace', 'patch', 'status'],
   )
   const latest = (await cmd('feed', c))[0].id
+  const page = await cmd('feed', { ...c, page: true, skip: 1, first: latest })
+  assert.deepEqual(
+    page.entries.map((i) => i.body),
+    ['patch', 'status'],
+  )
+  assert.equal(page.more, false)
+  await assert.rejects(cmd('feed', { ...c, page: true, skip: 1, first: initial.trim() }), /새 항목/)
   assert.equal(await cmd('feedHead', c), latest)
   assert.equal(await cmd('feed', { ...c, since: latest }), null)
   assert.equal(await g('rev-parse', 'HEAD'), initial)
@@ -703,6 +710,13 @@ test('GitHub directory only queries paginated membership and team routes', () =>
   assert.throws(() => route('members', 'org', '../admin'))
   assert.throws(() => route('teams', '--bad'))
   assert.throws(() => route('delete'))
+  const team = { op: 'directory', org: 'org', team: 'test', kind: 'members' }
+  assert.equal(
+    command({ ...team, role: 'maintainer' }).at(-1),
+    'orgs/org/teams/test/members?per_page=100&role=maintainer',
+  )
+  assert.throws(() => command({ ...team, role: 'admin' }))
+  assert.throws(() => command({ ...team, role: 'member&foo=1' }))
 })
 
 test('custom conflict sizes, CRLF, empty sides and malformed boundaries', () => {
@@ -750,3 +764,67 @@ test('explicit stack replay preserves hand-resolved merges and stops on new over
   await assert.rejects(cmd('restack', { chain, heads: latest, preserve }), /재적용/)
   assert.deepEqual(await tips(), latest)
 })
+
+test('history searches literal paths, multiline bodies, author email, date and branch', async (t) => {
+  const { cmd, g, root, name } = await setup(t)
+  const search = (value, filters = {}) => cmd('fullSearch', { value, filters })
+  await g('switch', '-c', 'side')
+  await fs.writeFile(path.join(root, name), 'two')
+  await g('commit', '-am', 'second', '-m', 'other\n찾을 본문')
+  await g('switch', 'main')
+  const { results } = await search('찾을', { field: 'message', path: name, author: 'EXAMPLE.ORG' })
+  assert.equal(results.length, 1)
+  assert.equal(results[0][5], '찾을 본문')
+  assert.equal((await search('찾을', { scope: 'current' })).results.length, 0)
+  assert.equal((await search('first', { path: '*.txt' })).results.length, 0)
+  assert.equal((await search('first', { to: '1999-01-01' })).results.length, 0)
+  assert.equal((await search('', { skip: 1 })).results.length, 1)
+  await assert.rejects(search('', { from: '2026-02-30' }))
+  await assert.rejects(search('', { to: '2025-05-02', from: '2026-05-02' }))
+})
+test('octopus stack replay checks all parents and preserves order through undo', async (t) => {
+  const { root, cmd, g, chain, tips } = await stackExample(t)
+  for (const name of ['left', 'right']) {
+    await g('switch', '-c', name, 'topic/first')
+    await fs.writeFile(path.join(root, name), name)
+    await g('add', name)
+    await g('commit', '-m', name)
+  }
+  await g('switch', 'topic/second')
+  await g('merge', '--no-ff', '-m', 'combined', 'left', 'right')
+  await g('switch', 'main')
+  const heads = await tips()
+  const { rows } = await cmd('stackPlan', { chain })
+  const preserve = rows.flatMap((r) => r.manual)
+  assert.equal(preserve.length, 1)
+  await assert.rejects(cmd('restack', { chain, heads }), /자동으로 재현/)
+  const { backup } = await cmd('restack', { chain, heads, preserve })
+  for (const [i, name] of ['second', 'left', 'right'].entries())
+    assert.equal((await g('show', '-s', '--format=%s', 'topic/second^' + (i + 1))).trim(), name)
+  assert.equal(await g('show', 'topic/second:right'), 'right')
+  await cmd('stackUndo', { backup })
+  assert.deepEqual(await tips(), heads)
+})
+for (const keep of ['ours', 'theirs', 'both'])
+  test('two-sided rename validates contents and resolves ' + keep, async (t) => {
+    const { root, g, cmd, name } = await setup(t)
+    await g('switch', '-c', 'other')
+    await g('mv', name, 'right.txt')
+    await g('commit', '-m', 'right')
+    await g('switch', 'main')
+    await g('mv', name, 'left.txt')
+    await g('commit', '-m', 'left')
+    await assert.rejects(g('merge', 'other'))
+    const plan = (await cmd('conflictInfo', { name })).rename
+    assert.equal(plan.ours, 'left.txt')
+    assert.equal(plan.theirs, 'right.txt')
+    const resolve = () => cmd('resolveRename', { name: 'left.txt', plan, keep })
+    const right = path.join(root, 'right.txt')
+    await fs.writeFile(right, 'changed')
+    await assert.rejects(resolve(), /수정/)
+    await fs.writeFile(right, 'init\n')
+    await resolve()
+    assert.equal(await g('ls-files', '-u'), '')
+    assert.equal((await g('ls-files')).trim(), keep === 'both' ? 'left.txt\nright.txt' : plan[keep])
+    await assert.rejects(resolve())
+  })

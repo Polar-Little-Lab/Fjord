@@ -6,6 +6,18 @@ const { git } = require('../engine.cjs')
 async function run() {
   const root = await mkdtemp(path.join(tmpdir(), 'fjord-desktop-'))
   await git(root, ['init', '-b', 'main'])
+  await git(root, [
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.org',
+    'commit',
+    '--allow-empty',
+    '-m',
+    'first',
+  ])
+  await require('node:fs/promises').mkdir(path.join(root, 'src', 'nested'), { recursive: true })
+  const sha = (await git(root, ['rev-parse', 'HEAD'])).trim()
   const headless = process.platform === 'linux' && !process.env.DISPLAY
   const profile = await mkdtemp(path.join(tmpdir(), 'fjord-profile-'))
   const launch = () =>
@@ -28,6 +40,15 @@ async function run() {
     await page.click('dialog .primary')
     await page.waitForSelector('#scroll')
     console.log('PASS Electron opened repository')
+    await app.evaluate(
+      ({ app }, sha) => app.emit('open-url', { preventDefault() {} }, 'fjord://commit/' + sha),
+      sha,
+    )
+    await page.click('#incomingLink button')
+    await page.waitForFunction((id) => selected === id, sha)
+    await page.locator('[data-a=wip]').first().click()
+    await page.waitForSelector('#message')
+    console.log('PASS Electron commit URL handling and WIP return')
     await page.evaluate(() =>
       window.workspaceEvents.listen(() => {
         window.eventSeen = true
@@ -36,7 +57,12 @@ async function run() {
     await require('node:fs/promises').writeFile(path.join(root, 'event.txt'), 'hello')
     await page.waitForFunction(() => window.eventSeen)
     await page.waitForSelector('[data-a=working][data-v="event.txt"]')
-    console.log('PASS native workspace notification')
+    await page.evaluate(() => {
+      window.eventSeen = false
+    })
+    await require('node:fs/promises').writeFile(path.join(root, 'src', 'nested', 'event.txt'), 'nested')
+    await page.waitForFunction(() => window.eventSeen)
+    console.log('PASS native workspace notification including nested folder')
     await page.locator('[data-a=settings]').first().click()
     await page.locator('[data-a=restoreTabs]').click()
     await page.waitForSelector('dialog [data-a=restoreTabs][aria-checked=true]')

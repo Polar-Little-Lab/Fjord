@@ -94,7 +94,7 @@ async function reviewStack(chain) {
         .join('') +
       '</div><p class="dim">임시 워크트리에서 순서대로 Rebase합니다. 충돌하면 기존 브랜치를 유지합니다. 성공하면 커밋 ID가 바뀌며 이 세션에서 마지막 작업을 한 번에 되돌릴 수 있습니다. 원격에는 전송하지 않습니다.</p>' +
       (preserve.length
-        ? '<label class="preserveMerge"><input type="checkbox" id="preserveMerge"> 수동 병합 ' +
+        ? '<label class="preserveMerge"><input type="checkbox" id="preserveMerge"> 수동 해결 또는 다중 부모 병합 ' +
           preserve.length +
           '건의 저장된 결과를 재적용합니다. 각 부모에서 같은 결과가 나올 때만 진행합니다. 재작성 시 커밋 훅은 실행되지 않으며 기존 서명은 유지되지 않습니다.</label>'
         : '') +

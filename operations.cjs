@@ -125,6 +125,11 @@ async function operations(root, d, { g, git, file, hash, check, ref, regular, ba
       check(target === value)
       return g('update-index', '--cacheinfo', '160000', target, key)
     }
+    case 'resolveRename': {
+      const ok = await require('./rename.cjs')(root, file(name), { g, regular, file, hash, check, backup }, d)
+      check(ok === true, '이름 변경 상태가 달라졌습니다.')
+      return true
+    }
     case 'conflictInfo':
     case 'selectSide': {
       const key = file(name)
@@ -150,6 +155,12 @@ async function operations(root, d, { g, git, file, hash, check, ref, regular, ba
           current,
           marker,
           found,
+          rename:
+            found.length === 1
+              ? await require('./rename.cjs')(root, key, { g, regular, file, hash, check, backup }).catch(
+                  () => null,
+                )
+              : null,
           binary: old?.includes(0) || !found.includes('2') || !found.includes('3'),
         }
       check(current === d.current && marker === d.marker, '충돌 상태가 변경되었습니다.')

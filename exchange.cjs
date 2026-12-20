@@ -13,6 +13,10 @@ module.exports = async function exchange(root, d, { git, g, check, ref, hash }) 
   check((await g('remote')).split('\n').includes(remote), '등록된 원격 이름을 선택하세요.')
   const head = (await g('ls-remote', '--heads', remote, branch)).split('\t')[0]
   if (d.op === 'feedHead') return head ? hash(head) : ''
+  if (d.op === 'feed' && d.page) {
+    check(Number.isSafeInteger(d.skip) && d.skip >= 0, '잘못된 페이지입니다.')
+    check(!d.skip || head === d.first, '새 항목이 있습니다. 새로 고침 후 다시 시도하세요.')
+  }
   if (d.op === 'feed' && head && head === d.since) return null
   if (head) {
     hash(head)
@@ -30,11 +34,14 @@ module.exports = async function exchange(root, d, { git, g, check, ref, hash }) 
     return { ...entry, id }
   }
   if (d.op === 'feed') {
-    if (!head) return []
-    const commits = (await g('rev-list', '--first-parent', '-25', head)).trim().split('\n')
+    if (!head) return d.page ? { entries: [], more: false } : []
+    const commits = (await g('rev-list', '--first-parent', '--skip=' + (d.page ? d.skip : 0), '-26', head))
+      .trim()
+      .split('\n')
+      .filter(Boolean)
     const entries = []
-    for (const id of commits) entries.push(await read(id))
-    return entries
+    for (const id of commits.slice(0, 25)) entries.push(await read(id))
+    return d.page ? { entries, more: commits.length > 25 } : entries
   }
   const { kind, title, body } = d
   check(

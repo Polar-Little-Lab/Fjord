@@ -38,6 +38,8 @@ const labels = {
   columnMenu: '그래프 열 설정',
   workspaces: '워크스페이스',
   cancel: '닫기',
+  prevMatch: '이전 검색 결과',
+  nextMatch: '다음 검색 결과',
   authorFilter: '작성자 필터',
   pickTab: '열린 탭 목록',
   commitPush: '커밋 후 Push',
@@ -236,6 +238,7 @@ async function change(op, data = {}, prompt) {
       stage: '스테이징 완료',
       stageFiles: (data.names?.length || 0) + '개 파일 스테이징 완료',
       unstageFiles: (data.names?.length || 0) + '개 파일 스테이징 해제',
+      resolveRename: '이름 변경 충돌 해결 완료',
       resolved: '충돌 해결 및 스테이징 완료',
       unstage: '스테이징 해제',
       cherries: 'Cherry-pick 완료',
@@ -507,6 +510,20 @@ function sidebar() {
   }
   $('#filter').dispatchEvent(new Event('input'))
 }
+function stepMatch(dir) {
+  const ids = viewState.results || []
+  if (!ids.length) return
+  const pos = ids.indexOf(selected)
+  go('commitRow', ids[pos < 0 ? (dir < 0 ? ids.length - 1 : 0) : (pos + dir + ids.length) % ids.length])
+}
+function updateMatch() {
+  const el = $('#matchPosition')
+  if (!el) return
+  const ids = viewState.results || []
+  const i = ids.indexOf(selected)
+  el.textContent = i < 0 ? '' : i + 1 + ' / ' + ids.length
+  for (const b of $$('.searchReview .matchNav')) b.disabled = !ids.length
+}
 function graph() {
   viewer = null
   center.innerHTML =
@@ -521,6 +538,9 @@ function graph() {
     btn('allSearch', 'History', '전체 이력') +
     btn('columnMenu', 'SlidersHorizontal') +
     '</div><div class="searchReview" hidden><span id="matchStats" class="ell" role="status"></span><kbd>Enter 다음 · Shift + Enter 이전</kbd>' +
+    '<button data-a="contextMatches" title="검색 결과 주변 이력 표시">주변 이력</button><span id="matchPosition"></span>' +
+    btn('prevMatch', 'ChevronDown', '', '', 'matchNav') +
+    btn('nextMatch', 'ChevronDown', '', '', 'matchNav') +
     btn('clearGraphFilters', 'X', '필터 해제') +
     '</div><div id="scroll"></div>'
   $('#search').onkeydown = (e) => {
@@ -533,15 +553,7 @@ function graph() {
     if (e.key === 'Enter' && query) {
       e.preventDefault()
       e.stopPropagation()
-      const list = viewState.results || []
-      if (!list.length) return
-      const i = list.indexOf(selected)
-      go(
-        'commitRow',
-        list[
-          i < 0 ? (e.shiftKey ? list.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + list.length) % list.length
-        ],
-      )
+      stepMatch(e.shiftKey ? -1 : 1)
     }
   }
   $('#search').onpaste = (e) => {
@@ -572,6 +584,7 @@ function rows() {
     solo = new Set(viewState.solo)
   const allowed = new Set(),
     excluded = new Set(),
+    contextIds = new Set(),
     all = new Set()
   for (const r of graphRefs()) {
     const key = r.type + '/' + (r.type === 'stash' ? r.id : r.name)
@@ -590,9 +603,11 @@ function rows() {
     if (excluded.has(c.id)) c.parents.forEach((id) => excluded.add(id))
     if ((solo.size && !allowed.has(c.id)) || (excluded.has(c.id) && !allowed.has(c.id))) continue
     if (viewState.author && c.author !== viewState.author) continue
+    if (q && viewState.context) contextIds.add(c.id)
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
   viewState.results = Array.from(all)
+  updateMatch()
   for (const id of marked) if (!all.has(id)) marked.delete(id)
   if (typeof paintCommits === 'function') paintCommits()
   const status = $('.searchReview')
@@ -621,6 +636,13 @@ function rows() {
       esc(text.slice(i + q.length))
     )
   }
+  const contextButton = $('[data-a=contextMatches]')
+  if (contextButton) {
+    contextButton.hidden = !q
+    contextButton.setAttribute('aria-pressed', String(!!viewState.context))
+  }
+  const matchesQuery = new Set(all)
+  for (const id of contextIds) all.add(id)
   if (viewState.expanded) for (const id of viewState.expanded) all.add(id)
   viewState.visible = all
   const stride = typeof pref === 'undefined' ? 32 : pref.density || 32
@@ -729,6 +751,7 @@ function rows() {
     return (
       '<button class="row ' +
       (selected === c.id ? 'selected' : '') +
+      (contextIds.size && !matchesQuery.has(c.id) ? ' contextRow' : '') +
       (marked.has(c.id) ? ' marked' : '') +
       '" draggable="true" data-a="commitRow" data-v="' +
       c.id +
@@ -958,6 +981,7 @@ async function choose(id) {
   if (ticket !== serial) return
   details = result
   selected = id
+  updateMatch()
   if (viewer) graph()
   if (!$('.row[data-a=commitRow][data-v="' + id + '"]')) $('#scroll').jump?.(id)
   $$('.row[data-a]').forEach((b) => b.classList.toggle('selected', b.dataset.v === id))
@@ -1155,6 +1179,7 @@ const commands = [
   ['left', '왼쪽 패널'],
   ['right', '오른쪽 패널'],
   ['search', '커밋 검색'],
+  ['allSearch', '전체 이력 상세 검색'],
   ['wip', '작업 폴더'],
 ]
 function palette() {
@@ -1726,6 +1751,7 @@ document.onkeydown = (e) => {
     if (viewer) a = 'back'
     else e.target.blur()
   } else if (m && k === 'enter' && $('#message') && s) a = 'commit'
+  else if (s && m && e.shiftKey && k === 'f') a = 'allSearch'
   else if (m && k === 'p') a = 'palette'
   else if (m && k === 't') a = 'home'
   else if (!input && s) {
@@ -1911,6 +1937,15 @@ async function hostingView(kind, number, override) {
 function splitDiff(source) {
   const pane = document.createElement('div')
   pane.className = 'split'
+  let fileIndex = 0,
+    block = 0
+  const candidates = [new Map(), new Map()]
+  const remember = (cell, side, text) => {
+    const key = fileIndex + '\0' + text.slice(1)
+    if (!text.slice(1).trim() || text.length > 4096) return
+    const map = candidates[side]
+    map.set(key, map.has(key) ? null : { cell, block })
+  }
   let removed = [],
     added = []
   function append(l, r) {
@@ -1920,6 +1955,7 @@ function splitDiff(source) {
       const cell = document.createElement('span')
       cell.textContent = value
       cell.className = value.startsWith('+') ? 'add' : value.startsWith('-') ? 'del' : ''
+      if (l !== r && value && block && /^[+-]/.test(value)) remember(cell, value[0] === '-' ? 0 : 1, value)
       row.append(cell)
     }
     pane.append(row)
@@ -1930,6 +1966,14 @@ function splitDiff(source) {
     added = []
   }
   for (const line of source.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      fileIndex++
+      block = 0
+    }
+    if (line.startsWith('@@ ')) {
+      flush()
+      block++
+    }
     if (line.startsWith('-')) removed.push(line)
     else if (line.startsWith('+')) added.push(line)
     else {
@@ -1938,5 +1982,29 @@ function splitDiff(source) {
     }
   }
   flush()
+  for (const [key, left] of candidates[0]) {
+    const right = candidates[1].get(key)
+    if (!left || !right || left.block === right.block || key.split('\0')[1].trim().length < 5) continue
+    for (const [a, b] of [
+      [left.cell, right.cell],
+      [right.cell, left.cell],
+    ]) {
+      a.classList.add('movedLine')
+      a.tabIndex = 0
+      a.title = '다른 변경 묶음에서 같은 줄 보기 · Enter'
+      a.setAttribute('role', 'button')
+      a.onclick = () => {
+        b.focus({ preventScroll: true })
+        b.scrollIntoView({ block: 'center' })
+      }
+      a.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          e.stopPropagation()
+          a.click()
+        }
+      }
+    }
+  }
   return pane
 }

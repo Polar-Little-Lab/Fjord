@@ -55,6 +55,15 @@ function command(d) {
         else if (d.kind === 'people') endpoint = base + '/members?per_page=100'
         else throw Error('팀을 확인하세요.')
       }
+      if (d.role) {
+        if (
+          !(
+            d.kind === 'members' ? ['maintainer', 'member'] : d.kind === 'people' ? ['admin', 'member'] : []
+          ).includes(d.role)
+        )
+          throw Error('역할을 확인하세요.')
+        endpoint += '&role=' + d.role
+      }
       return ['gh', 'api', '--hostname', 'github.com', '--paginate', '--slurp', endpoint]
     }
     case 'organizations':
@@ -84,7 +93,7 @@ async function execute(root, d) {
             ? { name: r.organization.login, role: r.role }
             : d.kind === 'teams'
               ? { name: r.name, slug: r.slug, privacy: r.privacy }
-              : { name: r.login, type: r.type },
+              : { name: r.login, type: r.type, role: r.role || d.role, inherited: r.inherited === true },
         )
     if (d.op === 'account') return { login: result.login || result.username, name: result.name }
     return d.op === 'updates' ? { version, releases: result } : result

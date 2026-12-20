@@ -1245,3 +1245,218 @@ article .group .flex > button[data-a='conflict']:not(.file) {
   padding-inline: 7px;
   gap: 5px;
 }
+.historyForm,
+.historyFields label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.historyForm {
+  gap: 16px;
+  margin-block: 6px 18px;
+}
+.historyQuery,
+.historyFields {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 76px;
+  gap: 10px;
+}
+.historyFields {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.historyFields label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.historyFields label:nth-last-child(-n + 2) {
+  grid-column: span 2;
+}
+.historyForm :is(select, input) {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  color: var(--fg);
+}
+.historyResults {
+  height: clamp(132px, calc(100vh - 428px), 430px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+}
+.historyResults > button,
+.historyHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18% 100px 82px;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  min-height: 38px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.historyResults > button:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: -2px;
+  background: var(--sel);
+}
+.historyHead {
+  position: sticky;
+  top: 0;
+  background: var(--rail);
+  font-size: 12px;
+  color: var(--muted);
+  z-index: 1;
+}
+.historyResults :is(time, small) {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.historyResults code,
+.searchReview #matchPosition {
+  color: var(--hot);
+  font-variant-numeric: tabular-nums;
+}
+.historyFooter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.historyFooter span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+}
+.searchReview .matchNav {
+  padding: 4px;
+  min-width: 26px;
+  justify-content: center;
+}
+@media (max-width: 780px) {
+  .historyFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .historyResults > button,
+  .historyHead {
+    grid-template-columns: minmax(0, 1fr) 22% 86px;
+  }
+  .historyResults time,
+  .historyHead span:nth-child(3) {
+    display: none;
+  }
+}
+.searchReview [data-a='prevMatch'] svg {
+  transform: rotate(180deg);
+}
+article details.folder > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  min-height: 31px;
+  padding-right: 6px;
+}
+article details.folder > summary::-webkit-details-marker {
+  display: none;
+}
+article details.folder > summary .ell {
+  flex: 1;
+  min-width: 0;
+}
+article details.folder > summary small {
+  font-size: 11px;
+  color: var(--muted);
+}
+article details.folder > summary button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+}
+article details.folder > summary button:hover {
+  color: var(--hot);
+}
+article details.folder:not([open]) > summary > svg:first-child {
+  transform: rotate(-90deg);
+}
+article details.folder > summary:hover {
+  background: var(--sel);
+}
+#incomingLink {
+  position: fixed;
+  z-index: 15;
+  top: 48px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px #0004;
+}
+#incomingLink button {
+  padding: 8px;
+}
+.renamePaths {
+  display: grid;
+  margin-block: 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.renamePaths > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  padding: 14px;
+  gap: 12px;
+}
+.renamePaths > div + div {
+  border-top: 1px solid var(--line);
+}
+.renamePaths span {
+  color: var(--muted);
+}
+.renamePaths code {
+  overflow-wrap: anywhere;
+}
+.searchReview button[aria-pressed='true'] {
+  background: var(--sel);
+}
+#scroll .row.contextRow:not(.selected):not(:hover):not(.marked) > :is(.ell, .author, time, .sha) {
+  color: var(--muted);
+}
+.split span.movedLine {
+  cursor: pointer;
+  box-shadow: inset 3px 0 var(--hot);
+}
+.split span.movedLine:before {
+  content: '↔';
+  color: var(--hot);
+  margin-right: 8px;
+}
+.split span.movedLine:hover,
+.split span.movedLine:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: -2px;
+}
+@media (max-width: 1220px) {
+  .searchReview {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .searchReview kbd {
+    display: none;
+  }
+}

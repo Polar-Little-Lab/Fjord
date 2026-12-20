@@ -99,6 +99,7 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
     case 'hookList':
     case 'hookWrite':
     case 'modulePointer':
+    case 'resolveRename':
     case 'conflictInfo':
     case 'selectSide':
     case 'predictMany':
@@ -375,8 +376,9 @@ async function tools(root, d, { g, git, check, ref, file, hash, list, split }) {
         (await g('count-objects', '-v')).trim(),
       ].join('\n')
     case 'fullSearch':
-      return require('./history.cjs')(root, v)
+      return require('./history.cjs')(root, v, d.filters)
     case 'inspect':
+      check((await g('cat-file', '-t', hash(id))).trim() === 'commit', '커밋이 아닙니다.')
       return {
         id: hash(id),
         title: (await g('show', '-s', '--format=%s', id)).trimEnd(),

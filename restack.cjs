@@ -143,11 +143,9 @@ module.exports = async function restack(root, d, { g, git, check, hash, ref }) {
     for (const id of order.keys()) {
       if (id === base) continue
       const node = graph.get(id)
-      check(
-        node && node.parents.length > 0 && node.parents.length <= 2,
-        '스택 밖에서 분기한 이력이나 부모가 셋 이상인 병합은 지원하지 않습니다.',
-      )
+      check(node && node.parents.length > 0, '스택 밖에서 분기한 이력은 지원하지 않습니다.')
       const { parents, tree } = node
+      if (manual && parents.length > 2) manual.push(id)
       if (manual && parents.length === 2) {
         let result
         try {

@@ -1,6 +1,6 @@
 {
   "name": "fjord-git",
-  "version": "0.3.1-dev.8",
+  "version": "0.3.0-rc.8",
   "private": true,
   "main": "desktop.cjs",
   "scripts": {
@@ -20,6 +20,7 @@
   "build": {
     "appId": "dev.polarlab.fjord",
     "productName": "Fjord",
+    "protocols": [{ "name": "Fjord Commit", "schemes": ["fjord"] }],
     "icon": "build/icon.png",
     "files": [
       "*.cjs",

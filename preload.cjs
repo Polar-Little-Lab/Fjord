@@ -22,3 +22,6 @@ contextBridge.exposeInMainWorld('fjordAccount', (action, profile, client) =>
 contextBridge.exposeInMainWorld('fetchFjord', (tag, profile) =>
   ipcRenderer.invoke('download-fjord', tag, profile),
 )
+contextBridge.exposeInMainWorld('onFjordCommit', (handler) => {
+  ipcRenderer.on('fjord-commit', (_, id) => handler(id))
+})

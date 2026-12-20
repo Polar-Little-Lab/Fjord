@@ -52,6 +52,7 @@ function commandSearch(commands) {
     settings: ',',
     keys: '/',
     search: 'F',
+    allSearch: 'Shift+F',
     branchPicker: 'Shift+B',
     branch: 'B',
     fetch: 'L',
@@ -183,16 +184,18 @@ function organizationDirectory() {
   const root = s.root
   modal(
     'GitHub 조직 및 팀',
-    '<div class="reference"><div class="refControls" id="directoryPath"></div><div class="refControls"><input id="directoryQuery" type="search" placeholder="이름 검색" aria-label="조직, 팀, 멤버 검색"><button id="directoryReload">새로 고침</button></div><div class="refTable" tabindex="0" id="directoryRows"></div><div class="refFooter">' +
+    '<div class="reference"><div class="refControls" id="directoryPath"></div><div class="refControls"><input id="directoryQuery" type="search" placeholder="이름 검색" aria-label="조직, 팀, 멤버 검색"><select id="directoryRole" aria-label="멤버 역할" hidden></select><button id="directoryReload">새로 고침</button></div><div class="refTable" tabindex="0" id="directoryRows"></div><div class="refFooter">' +
       returnSettings(2) +
       grow +
-      '<span id="directoryStatus" class="dim" role="status"></span><button id="directorySSO" hidden>조직 SSO</button></div></div>',
+      '<span id="directoryStatus" class="dim" role="status"></span><button id="directoryManage" hidden>GitHub에서 관리 ↗</button><button id="directorySSO" hidden>조직 SSO</button></div></div>',
     true,
   )
   const path = $('#directoryPath'),
     input = $('#directoryQuery'),
     table = $('#directoryRows'),
     status = $('#directoryStatus'),
+    roles = $('#directoryRole'),
+    manage = $('#directoryManage'),
     login = $('#directorySSO')
   let request = 0,
     rows = [],
@@ -209,7 +212,8 @@ function organizationDirectory() {
         ? r.privacy === 'secret'
           ? '비공개'
           : '조직 내 공개'
-        : r.type
+        : ({ maintainer: '팀 관리자', admin: '소유자', member: '멤버' }[r.role] || r.type) +
+          (r.inherited ? ' · 상속' : '')
   function draw() {
     const q = input.value.trim().toLowerCase()
     const filtered = rows.filter((r) => [r.name, r.slug, role(r)].join(' ').toLowerCase().includes(q))
@@ -221,7 +225,7 @@ function organizationDirectory() {
         '"><thead><tr><th>' +
         titles[current.kind] +
         '</th><th>' +
-        ({ orgs: '내 역할', teams: '공개 범위' }[current.kind] || '유형') +
+        ({ orgs: '내 역할', teams: '공개 범위' }[current.kind] || '역할 · 유형') +
         '</th><th>작업</th></tr></thead><tbody>' +
         filtered
           .map(
@@ -270,11 +274,25 @@ function organizationDirectory() {
       (kind === 'members' ? icon('ChevronRight', 14) + '<strong class="ell">' + esc(label) + '</strong>' : '')
     $('#directoryHome').onclick = () => load('orgs')
     if (org) $('#directoryOrg').onclick = () => load('teams', org)
+    roles.hidden = !['members', 'people'].includes(kind)
+    if (!retry)
+      roles.innerHTML =
+        '<option value="">모든 역할</option><option value="member">멤버</option>' +
+        (kind === 'people'
+          ? '<option value="admin">소유자</option>'
+          : '<option value="maintainer">팀 관리자</option>')
+    roles.onchange = () => load(kind, org, team, label, true)
+    manage.hidden = !org || !window.fjordAccount
+    manage.textContent = kind === 'members' ? '팀 멤버 관리 ↗' : '조직 멤버 관리 ↗'
+    manage.onclick = () =>
+      window
+        .fjordAccount('manage', activeProfile(), { org, team: kind === 'members' ? team : undefined })
+        .catch((err) => toast(err.message))
     login.hidden = !org || !window.fjordAccount
     login.onclick = () => window.fjordAccount('sso', activeProfile(), org).catch((err) => toast(err.message))
     table.innerHTML = '<p class="emptyOptions">GitHub에서 ' + titles[kind] + ' 목록을 불러오는 중…</p>'
     try {
-      const result = await api('directory', { kind, org, team })
+      const result = await api('directory', { kind, org, team, role: roles.hidden ? '' : roles.value })
       if (request !== id || !table.isConnected || s?.root !== root) return
       rows = result
       input.disabled = false

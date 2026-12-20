@@ -416,7 +416,9 @@ document.addEventListener(
     if ((k === 'f10' && e.shiftKey) || k === 'contextmenu') {
       const b =
         f ||
-        e.target.closest('aside summary,[data-a=ref],#tabs .tab button,#scroll .row') ||
+        e.target.closest(
+          'article .folder summary,aside summary,[data-a=ref],#tabs .tab button,#scroll .row',
+        ) ||
         $('#scroll .row.marked') ||
         $('#scroll .row.selected')
       if (!b) return
@@ -431,6 +433,20 @@ document.addEventListener(
         }),
       )
       if (!menu.hidden) menu.querySelector('button')?.focus()
+      return
+    }
+    const folder = e.target.closest('article summary')
+    if (folder && !mod && ['arrowleft', 'arrowright'].includes(k)) {
+      consume(e)
+      const el = folder.parentElement
+      if (k === 'arrowleft' && !el.open) el.parentElement.closest('details')?.firstElementChild?.focus()
+      else if (k === 'arrowright' && el.open) el.querySelector('details summary,button.file')?.focus()
+      else el.open = k === 'arrowright'
+      return
+    }
+    if (f && !mod && k === 'arrowleft' && f.closest('details.folder')) {
+      consume(e)
+      f.closest('details.folder').firstElementChild.focus()
       return
     }
     if (f) {

@@ -17,6 +17,9 @@ test('home, graph, detail, sidebar and staged view render functions', () => {
         },
         style: { setProperty() {} },
         dataset: {},
+        setAttribute(key, value) {
+          this[key] = value
+        },
         value: '',
         dispatchEvent() {},
         scrollIntoView() {},

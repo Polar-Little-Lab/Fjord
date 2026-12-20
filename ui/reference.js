@@ -35,6 +35,8 @@ function shortcutGroups() {
       [
         ['명령 검색', m + '+P'],
         ['커밋 또는 Diff 검색', m + '+F'],
+        ['전체 이력 상세 검색', m + '+Shift+F'],
+        ['다음 · 이전 충돌', 'F7 / Shift+F7'],
         ['다음 검색 결과', 'Enter'],
         ['이전 검색 결과', 'Shift+Enter'],
         ['참조 필터', m + '+' + alt + '+F'],

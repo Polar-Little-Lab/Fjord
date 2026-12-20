@@ -144,6 +144,19 @@ async function test() {
     await page.waitForSelector('#scroll .selected mark')
     assert.equal(await page.inputValue('#search'), 'Update')
     await shot('search')
+    await click('contextMatches')
+    await page.waitForSelector('#scroll .contextRow')
+    await page.waitForSelector('#toast', { state: 'hidden' })
+    await shot('context-search')
+    await click('contextMatches')
+    assert.equal(await page.locator('#scroll .contextRow').count(), 0)
+    const initialMatch = await page.locator('#scroll .selected').getAttribute('data-v')
+    await click('nextMatch')
+    await page.waitForFunction((id) => selected !== id, initialMatch)
+    await click('prevMatch')
+    await page.waitForFunction((id) => selected === id, initialMatch)
+    await page.focus('#search')
+
     await page.keyboard.press('Escape')
     await click('wip')
     await localRef('feature/editor').hover()
@@ -216,7 +229,16 @@ async function test() {
       })),
     }
     const mockDialogs = (route) => {
-      const { op, kind } = route.request().postDataJSON()
+      const { op, kind, role, skip } = route.request().postDataJSON()
+      if (op === 'feed')
+        return route.fulfill({
+          json: {
+            result: {
+              entries: skip ? [{ ...fixtures.feed[0], title: 'Older entry' }] : fixtures.feed,
+              more: !skip,
+            },
+          },
+        })
       if (op === 'directory')
         return route.fulfill({
           json: {
@@ -226,7 +248,7 @@ async function test() {
                 { name: 'Studio', role: 'member' },
               ],
               teams: [{ name: 'Desktop', slug: 'desktop', privacy: 'closed' }],
-              members: [{ name: 'Polar', type: 'User' }],
+              members: [{ name: 'Polar', type: 'User', role }],
               people: [{ name: 'Robin', type: 'User' }],
             }[kind],
           },
@@ -325,6 +347,9 @@ async function test() {
           await page.fill('#feedSearch', 'polar')
           await page.selectOption('#feedKind', 'status')
           assert.equal(await page.locator('#feed .choice').count(), 1)
+          await page.click('#feedMore')
+          await page.waitForSelector('#feedMore', { state: 'hidden' })
+          assert.match(await page.innerText('#feed'), /Older entry/)
           await page.check('#feedAlert')
           await page.click('#feedWatch')
           await page.waitForSelector('#feedWatch[aria-pressed=true]')
@@ -383,6 +408,10 @@ async function test() {
           await page.click('[data-kind=members]')
           await page.waitForSelector('#directoryRows [data-a=copy]')
           assert.match(await page.innerText('#directoryRows'), /Polar/)
+          await page.selectOption('#directoryRole', 'maintainer')
+          await page.waitForSelector('#directoryRows [data-a=copy]')
+          assert.match(await page.innerText('#directoryRows'), /팀 관리자/)
+          await checkModal('roles-' + theme)
           await page.keyboard.press('Escape')
           await page.waitForSelector('[data-kind=members]')
           await page.keyboard.press('Escape')
@@ -608,6 +637,26 @@ async function test() {
     await action('compare').waitFor()
     assert.equal(await page.locator('#scroll .selected').getAttribute('data-v'), headId)
     await click('wip')
+    await page.keyboard.press('Control+Shift+f')
+    await page.waitForSelector('.historyResults button')
+    await page.fill('.historyForm [name=author]', 'user@example.com')
+    await page.fill('.historyForm [name=path]', 'change-1.md')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.historyResults button')
+    assert.equal(await page.locator('.historyResults button').count(), 1)
+    await page.fill('.historyForm [name=path]', '')
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('.historyResults button')
+    await checkModal('advanced-history')
+    const previousSize = page.viewportSize()
+    await page.setViewportSize({ width: 960, height: 620 })
+    await checkModal('history-small')
+    await page.setViewportSize(previousSize)
+    await page.focus('.historyForm [name=term]')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await action('compare').waitFor()
+    await click('wip')
     await click('fileTree')
     await page.locator('article .folder summary').waitFor()
     await page.fill('#fileQuery', 'settings')
@@ -616,6 +665,19 @@ async function test() {
     await page.fill('#fileQuery', '')
     assert.ok((await page.locator('article .folder .file .ell').boundingBox()).width > 55)
     await shot('tree')
+    await page.click('.treeSwitch')
+    await page.waitForSelector('article .folder:not([open])')
+    await page.click('.treeSwitch')
+    await page.locator('article .folder summary').click({ button: 'right' })
+    await page.waitForSelector('#menu [data-a=selectFolder]')
+    await page.waitForSelector('#toast', { state: 'hidden' })
+    await shot('tree-menu')
+    await page.click('#menu [data-a=stageFolder]')
+    await page.waitForSelector('article [data-a=cached][data-v="config/settings.json"]')
+    await page.click('article [data-side=cached] summary button')
+    await page.click('#menu [data-a=stageFolder]')
+    await page.waitForSelector('article [data-a=working][data-v="config/settings.json"]')
+    console.log('PASS search stepping, scoped history, keyboard navigation, folder staging and unstaging')
     await click('fileList')
     await page.fill('#search', 'Merge feature/editor')
     await page.locator('.expandPath').first().click()
@@ -703,6 +765,17 @@ async function test() {
     await click('split')
     await page.waitForSelector('.split')
     await shot('diff')
+    assert.ok(
+      await page.evaluate(() => {
+        const demo = splitDiff('@@ -1,1 +1,0 @@\n-moved unique line\n@@ -7,0 +7,1 @@\n+moved unique line')
+        document.body.append(demo)
+        const cells = demo.querySelectorAll('.movedLine')
+        cells[0]?.click()
+        const ok = cells.length === 2 && document.activeElement === cells[1]
+        demo.remove()
+        return ok
+      }),
+    )
     await click('findDiff')
     await page.fill('[name=q]', 'history')
     await page.click('dialog .primary')
@@ -1062,6 +1135,30 @@ async function test() {
     console.log(
       'PASS group drag, stack preview, local rebase, atomic test remote push and undo, release channels and device login UI',
     )
+    const renameRoot = path.join(dir, 'Rename')
+    await git(dir, ['init', '-b', 'main', renameRoot])
+    const rg = (...args) => git(renameRoot, args)
+    await rg('config', 'user.name', 'Polar')
+    await rg('config', 'user.email', 'polar@example.com')
+    await fs.writeFile(path.join(renameRoot, 'index.ts'), 'export const version=1\n')
+    await rg('add', '.')
+    await rg('commit', '-m', 'initial')
+    await rg('switch', '-c', 'topic')
+    await rg('mv', 'index.ts', 'entry.ts')
+    await rg('commit', '-m', 'entry')
+    await rg('switch', 'main')
+    await rg('mv', 'index.ts', 'main.ts')
+    await rg('commit', '-m', 'main')
+    await git(renameRoot, ['merge', 'topic'], '', [1])
+    await page.evaluate((root) => openRoot('open', root), renameRoot)
+    await page.click('.conflictNotice [data-a=conflict]')
+    await page.waitForSelector('.renamePaths')
+    await checkModal('rename')
+    page.once('dialog', (d) => d.accept())
+    await page.locator('[data-a=keepRename]').last().click()
+    await page.waitForFunction(() => !waiting && !s.changes.some((f) => f.conflict))
+    assert.equal(await rg('ls-files'), 'entry.ts\nmain.ts\n')
+    console.log('PASS resolve both rename paths in Git index')
     assert.deepEqual(errors, [])
     console.log('PASS workspace, commit, WIP, diff, highlight, context, settings, files, conflict')
   } finally {

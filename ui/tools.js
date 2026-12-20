@@ -31,6 +31,7 @@ function extendMenu(items, a, v) {
   if (a === 'remoteItem') items.push(...refGroupMenu('remotes', v))
   if (a === 'submodule') items.push(['modulePointer', '포인터 SHA 스테이징', v])
   if (a === 'tree') items.push(['treeGroup', '모든 워크트리를 탭 그룹으로 열기'])
+  if (['working', 'cached', 'past'].includes(a)) items.push(['pathSearch', '이 경로의 전체 이력 검색', v])
   if (a === 'past') items.push(['binaryView', '바이트 비교', JSON.stringify([v, a])])
   if (a === 'stored') {
     const id = s.stash.find(([name]) => name === v)?.[2]
@@ -712,17 +713,19 @@ const extra = {
     ),
   sparseOff: () => change('sparse', { mode: 'disable' }, '전체 파일을 가져올까요?'),
   keys: () => shortcutSheet(),
-  allSearch: async () => {
-    if (!query.trim()) return toast('검색어를 입력하세요.')
-    options(
-      '전체 이력 검색 · 최대 300건',
-      (await api('fullSearch', { value: query })).map(([id, a, t]) => [
-        'commitRow',
-        id.slice(0, 7) + ' · ' + a + ' · ' + t,
-        id,
-      ]),
-    )
+  allSearch: () => historySearch(),
+  pathSearch: (path) => historySearch(path),
+  contextMatches: () => {
+    viewState.context = !viewState.context
+    rows()
+    const id = viewState.results.includes(selected) ? selected : viewState.results[0]
+    if (id) {
+      $('#scroll').jump(id)
+      $('.row[data-v="' + id + '"]')?.scrollIntoView({ block: 'nearest' })
+    }
   },
+  nextMatch: () => stepMatch(1),
+  prevMatch: () => stepMatch(-1),
 }
 function startup() {
   document.body.classList.toggle('light', !!pref.light)
@@ -1205,6 +1208,7 @@ async function pollFeedAlert() {
   }
 }
 setInterval(pollFeedAlert, 15000)
+window.addEventListener('focus', pollFeedAlert)
 async function exchangeView() {
   if (!channelFor()) return exchangeSettings()
   const root = s.root,
@@ -1217,10 +1221,11 @@ async function exchangeView() {
       btn('shareStatus', 'GitBranch', '작업 상태 공유') +
       btn('shareWorkspace', 'Layers', '그룹 공유') +
       '</div>' +
-      '<div class="feedControls"><input type="search" id="feedSearch" placeholder="제목, 작성자 검색" aria-label="공유 항목 검색"><select id="feedKind" aria-label="항목 종류"><option value="">모든 항목</option><option value="patch">패치</option><option value="status">작업 상태</option><option value="workspace">그룹</option></select><button id="feedRefresh">새로 고침</button><button id="feedWatch" aria-pressed="false">자동 동기화</button></div><label class="feedAlertOption"><input type="checkbox" id="feedAlert" disabled>목록을 닫아도 이 저장소에서 새 항목 확인 · 15초마다, 앱 종료 전까지</label><p class="dim" role="status" id="feedStatus"></p><div id="feed"></div>',
+      '<div class="feedControls"><input type="search" id="feedSearch" placeholder="제목, 작성자 검색" aria-label="공유 항목 검색"><select id="feedKind" aria-label="항목 종류"><option value="">모든 항목</option><option value="patch">패치</option><option value="status">작업 상태</option><option value="workspace">그룹</option></select><button id="feedRefresh">새로 고침</button><button id="feedWatch" aria-pressed="false">자동 동기화</button></div><label class="feedAlertOption"><input type="checkbox" id="feedAlert" disabled>목록을 닫아도 이 저장소에서 새 항목 확인 · 15초마다, 앱 종료 전까지</label><p class="dim" role="status" id="feedStatus"></p><div id="feed"></div><button hidden id="feedMore">이전 항목 더 보기</button>',
     true,
   )
   const feed = $('#feed'),
+    more = $('#feedMore'),
     watch = $('#feedWatch'),
     status = $('#feedStatus'),
     refresh = $('#feedRefresh'),
@@ -1294,20 +1299,29 @@ async function exchangeView() {
       feed.append(b)
     }
   }
-  async function sync() {
+  async function sync(append = false) {
     if (!active()) {
       stop()
       return
     }
     if (running || waiting) return
-    running = refresh.disabled = true
+    running = more.disabled = refresh.disabled = true
     status.textContent = '공유 항목을 확인하고 있습니다…'
     try {
-      const latest = await api('feed', { ...channel, since: items[0]?.id })
+      const latest = await api('feed', {
+        ...channel,
+        page: true,
+        skip: append ? items.length : 0,
+        first: items[0]?.id,
+        since: append ? undefined : items[0]?.id,
+      })
       if (!active()) return
       if (latest !== null) {
-        items = latest
+        const top = feed.scrollTop
+        items = append ? items.concat(latest.entries) : latest.entries
+        more.hidden = !latest.more
         draw()
+        feed.scrollTop = append ? top : 0
         alertToggle.disabled = false
         const alert = feedAlerts.get(root)
         if (alert) {
@@ -1322,11 +1336,12 @@ async function exchangeView() {
     } catch (e) {
       if (active()) status.textContent = '동기화 실패 · ' + e.message
     } finally {
-      running = refresh.disabled = false
+      running = more.disabled = refresh.disabled = false
     }
   }
   search.oninput = kind.onchange = draw
-  refresh.onclick = sync
+  refresh.onclick = () => sync()
+  more.onclick = () => sync(true)
   watch.onclick = () => {
     if (interval) return stop()
     watch.setAttribute('aria-pressed', 'true')

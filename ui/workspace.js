@@ -1,5 +1,71 @@
 'use strict'
 let fileQuery = ''
+const closedFolders = new Set()
+function folderMenu(folder, x, y) {
+  const path = folder.dataset.folder,
+    group = folder.closest('.group')
+  const files = [...folder.querySelectorAll('button.file')]
+  const ids = new Set(files.map((b) => b.dataset.v))
+  const changes = s.changes.filter((f) => ids.has(f.name) && !f.conflict)
+  const payload = JSON.stringify([group?.dataset.side, path, changes.map((f) => f.name), s.snapshot, s.root])
+  popup(
+    [
+      group &&
+        changes.length && [
+          'stageFolder',
+          (fileQuery ? '검색된 ' : '') +
+            changes.length +
+            '개 파일 ' +
+            (group.dataset.side === 'cached' ? '스테이징 해제' : '스테이징'),
+          payload,
+        ],
+      group && ['selectFolder', files.length + '개 파일 선택', payload],
+      ['pathSearch', '폴더 이력 검색', path],
+      ['copy', '폴더 경로 복사', path],
+      ['foldTree', '모두 접기', 'close'],
+      ['foldTree', '모두 펼치기', 'open'],
+    ],
+    x,
+    y,
+  )
+}
+function syncTreeToggle() {
+  const b = $('[data-a=foldTree].treeSwitch')
+  if (!b) return
+  const nodes = $$('article details.folder')
+  b.disabled = !nodes.length
+  const close = nodes.some((f) => f.open)
+  b.dataset.v = close ? 'close' : 'open'
+  b.title = close ? '모든 폴더 접기' : '모든 폴더 펼치기'
+  b.setAttribute('aria-label', b.title)
+  b.innerHTML = icon(close ? 'Minus' : 'Plus', 14)
+}
+Object.assign(extra, {
+  foldTree: (v) => {
+    for (const el of $$('article details.folder')) el.open = v === 'open'
+    syncTreeToggle()
+  },
+  stageFolder: async (v) => {
+    const [side, , names, snapshot, root] = JSON.parse(v)
+    if (s.root !== root || s.snapshot !== snapshot) return toast('파일 상태가 바뀌었습니다. 다시 선택하세요.')
+    return change(side === 'cached' ? 'unstageFiles' : 'stageFiles', { names, snapshot })
+  },
+  selectFolder: (v) => {
+    const [side, path, , snapshot, root] = JSON.parse(v)
+    if (s.root !== root || s.snapshot !== snapshot) return
+    const el = $$('article details.folder').find(
+      (f) => f.dataset.folder === path && f.closest('.group')?.dataset.side === side,
+    )
+    if (!el) return
+    el.open = true
+    for (const child of el.querySelectorAll('details')) child.open = true
+    clearFiles()
+    pickedFiles = new Set(el.querySelectorAll('button.file'))
+    fileAnchor = [...pickedFiles][0]
+    paintFiles()
+    fileAnchor?.focus()
+  },
+})
 function fileControls() {
   return (
     '<div class="fileControls">' +
@@ -7,6 +73,7 @@ function fileControls() {
     '<input id="fileQuery" aria-label="파일 필터" placeholder="파일 필터" value="' +
     esc(fileQuery) +
     '">' +
+    (pref.fileTree ? btn('foldTree', 'Minus', '', 'close', 'treeSwitch') : '') +
     btn('fileList', 'ListFilter', '', '', pref.fileTree ? '' : 'current') +
     btn('fileTree', 'FolderOpen', '', '', pref.fileTree ? 'current' : '') +
     '</div>'
@@ -44,9 +111,37 @@ function organizeFiles() {
             prefix += '/' + part
             if (!folders.has(prefix)) {
               const folder = document.createElement('details')
-              folder.open = true
               folder.className = 'folder'
-              folder.innerHTML = '<summary>' + icon('FolderOpen', 14) + esc(part) + '</summary>'
+              folder.dataset.folder = prefix.slice(1)
+              const key = JSON.stringify([s.root, parent.dataset.side || 'past', prefix])
+              const filtering = !!fileQuery
+              folder.open = filtering || !closedFolders.has(key)
+              folder.innerHTML =
+                '<summary>' +
+                icon('ChevronDown', 12) +
+                icon('FolderOpen', 14) +
+                '<span class="ell">' +
+                esc(part) +
+                '</span><small></small><button type="button" aria-label="폴더 작업" title="폴더 작업">•••</button></summary>'
+              const summary = folder.firstElementChild
+              summary.title = folder.dataset.folder
+              folder.ontoggle = () => {
+                if (!folder.isConnected) return
+                if (!filtering) {
+                  if (folder.open) closedFolders.delete(key)
+                  else closedFolders.add(key)
+                }
+                syncTreeToggle()
+              }
+              summary.oncontextmenu = (e) => {
+                consume(e)
+                folderMenu(folder, e.clientX, e.clientY)
+              }
+              summary.querySelector('button').onclick = (e) => {
+                consume(e)
+                const rect = e.currentTarget.getBoundingClientRect()
+                folderMenu(folder, rect.right - 245, rect.bottom)
+              }
               target.append(folder)
               folders.set(prefix, folder)
             }
@@ -55,6 +150,8 @@ function organizeFiles() {
         b.querySelector('.ell').textContent = pref.fileTree ? leaf : path
         target.append(node)
       }
+      for (const el of folders.values())
+        el.querySelector('summary small').textContent = el.querySelectorAll('button.file').length
       if (bar) {
         bar.querySelector('.fileCount').textContent = fileQuery
           ? visible.length + ' / ' + items.length
@@ -77,6 +174,7 @@ function organizeFiles() {
         parent.append(empty)
       }
     }
+    syncTreeToggle()
   }
   input.oninput = () => {
     draw()
@@ -94,8 +192,34 @@ function organizeFiles() {
   paintFiles()
 }
 function sidePicker(name, info) {
+  if (info.rename) {
+    const plan = info.rename
+    modal(
+      '이름 변경 충돌',
+      '<p class="dim">같은 파일이 양쪽에서 다른 이름으로 변경됐습니다. 남길 경로를 선택하세요.</p><div class="renamePaths">' +
+        [
+          ['원래 경로', plan.original],
+          ['현재 쪽', plan.ours],
+          ['상대 쪽', plan.theirs],
+        ]
+          .map(([label, path]) => '<div><span>' + label + '</span><code>' + esc(path) + '</code></div>')
+          .join('') +
+        '</div><div class="flex formActions">' +
+        [
+          ['ours', '현재 쪽만'],
+          ['theirs', '상대 쪽만'],
+          ['both', '두 경로 모두 유지'],
+        ]
+          .map(([keep, label]) => btn('keepRename', null, label, JSON.stringify({ name, plan, keep })))
+          .join('') +
+        '</div>',
+    )
+    return
+  }
   const actions = ['2', '3'].map((side, i) => {
-    const label = (i ? '상대 쪽' : '현재 쪽') + (info.found.includes(side) ? ' 파일 사용' : ' 삭제 적용')
+    const label =
+      (s.progress === 'rebase' ? (i ? '재적용 쪽' : '기준 쪽') : i ? '상대 쪽' : '현재 쪽') +
+      (info.found.includes(side) ? ' 파일 사용' : ' 삭제 적용')
     return ['takeSide', label, JSON.stringify({ name, ...info, side, label })]
   })
   options('파일 충돌 · ' + name, actions)
@@ -178,6 +302,17 @@ Object.assign(extra, {
     return editor(name, false, c)
   },
   binaryView: (v) => binaryView(...JSON.parse(v)),
+  keepRename: (v) => {
+    const d = JSON.parse(v)
+    const { ours, theirs } = d.plan
+    return change(
+      'resolveRename',
+      d,
+      (d.keep === 'both'
+        ? '두 파일을 모두 유지합니다.'
+        : (d.keep === 'ours' ? theirs : ours) + ' 파일을 백업한 후 제거합니다.') + ' 변경을 스테이징할까요?',
+    )
+  },
   takeSide: (v) => {
     const d = JSON.parse(v)
     return change('selectSide', d, d.name + ' · ' + d.label + ' 후 스테이징할까요?')
@@ -627,3 +762,32 @@ function stageDivider() {
     }
   }
 }
+
+// External links require a deliberate choice of repository. Never close an active editor.
+window.onFjordCommit?.((id) => {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(id)) return
+  $('#incomingLink')?.remove()
+  const box = document.createElement('div')
+  box.id = 'incomingLink'
+  box.setAttribute('role', 'status')
+  box.innerHTML =
+    '<span>커밋 링크 · ' +
+    id.slice(0, 8) +
+    '</span><button class="primary">현재 저장소에서 열기</button><button aria-label="링크 닫기">×</button>'
+  const [open, close] = box.querySelectorAll('button')
+  close.onclick = () => box.remove()
+  open.onclick = async () => {
+    if (!s) return toast('커밋이 있는 저장소를 먼저 열어 주세요.')
+    if (waiting || dialog.open) return
+    open.disabled = true
+    try {
+      await extra.openCommitLink(id)
+      if (selected === id) box.remove()
+    } catch {
+      toast('현재 저장소에서 해당 커밋을 찾을 수 없습니다. 다른 탭에서 다시 시도하세요.')
+    } finally {
+      open.disabled = false
+    }
+  }
+  document.body.append(box)
+})
