@@ -281,10 +281,16 @@ const extra = {
   groupRepo: (v) =>
     ask('그룹', [['group', '그룹 이름']], ({ group }) => {
       if (group in Object.prototype) return
+      if (pref.autoTrees?.includes(group)) return toast('워크트리 자동 그룹입니다. 다른 이름을 선택하세요.')
       pref.groups[group] = [...new Set([...(pref.groups[group] || []), v])]
       persist()
     }),
   openGroup: async (v) => {
+    if (pref.autoTrees?.includes(v)) {
+      await openRoot('open', pref.groups[v][0])
+      tabs = [...new Set([...tabs, ...pref.groups[v]])]
+      return render()
+    }
     for (const t of pref.groups[v]) await openRoot('open', t)
   },
   solo: (v) => {
@@ -501,14 +507,14 @@ function startup() {
   const previous = readPref('tabs', [])
   if (pref.restore && previous.length) {
     const restore = async () => {
+      tabs = previous.slice()
       for (const path of previous.slice().reverse()) {
         try {
           await openRoot('open', path)
-          tabs = previous
-          render()
           return
         } catch {}
       }
+      tabs = []
       toast('이전 저장소를 찾을 수 없습니다.')
     }
     restore()
@@ -810,6 +816,7 @@ Object.assign(extra, {
         )
           throw Error()
         if (confirm(name + ' 그룹을 저장할까요? 기존 동명 그룹을 대체합니다.\n' + paths.join('\n'))) {
+          pref.autoTrees = (pref.autoTrees || []).filter((k) => k !== name)
           pref.groups[name] = paths
           persist()
         }

@@ -114,6 +114,29 @@ async function binaryView(name, mode) {
     true,
   )
 }
+// Only groups created via the worktree command follow Git membership.
+// Closed tabs stay closed. Manual groups with overlapping paths are independent.
+function syncTreeGroup() {
+  if (!s.trees.length) return
+  const title = 'Worktrees · ' + s.trees[0].path
+  if (!pref.autoTrees?.includes(title)) return
+  const before = pref.groups[title] || []
+  const paths = s.trees.map((t) => t.path)
+  if (JSON.stringify(paths) === JSON.stringify(before)) return
+  const removed = before.filter((p) => !paths.includes(p))
+  tabs = tabs.filter((t) => t === s.root || !removed.includes(t))
+  const added = paths.filter((p) => !before.includes(p) && !tabs.includes(p))
+  const last = tabs.findLastIndex((t) => paths.includes(t))
+  tabs.splice(last + 1, 0, ...added)
+  pref.groups[title] = paths
+  persist()
+}
+function revealParents(ids) {
+  viewState.expanded = [...new Set([...(viewState.expanded || []), ...ids])]
+  const previous = $('#scroll').scrollTop
+  graph()
+  $('#scroll').scrollTop = previous
+}
 Object.assign(extra, {
   fileList: () => {
     pref.fileTree = false
@@ -151,15 +174,34 @@ Object.assign(extra, {
   },
   expandPath: (v) => {
     const parents = s.log.find((c) => c.id === v)?.parents || []
-    viewState.expanded = [...new Set([...(viewState.expanded || []), ...parents])]
-    const previous = $('#scroll').scrollTop
-    graph()
-    $('#scroll').scrollTop = previous
+    const hidden = parents.filter((id) => !viewState.visible?.has(id))
+    if (!hidden.length) return toast('숨겨진 부모 커밋이 없습니다.')
+    const loaded = new Map(s.log.map((c) => [c.id, c]))
+    const ids = hidden.filter((id) => loaded.has(id))
+    if (ids.length === 1 && hidden.length === 1) return revealParents(ids)
+    const choices = ids.map((id) => [
+      'showParents',
+      '부모 ' + (parents.indexOf(id) + 1) + ' · ' + id.slice(0, 7) + ' · ' + loaded.get(id).title,
+      id,
+    ])
+    if (ids.length > 1) choices.push(['showParents', '숨긴 부모 모두 펼치기', ids.join(',')])
+    if (ids.length < hidden.length && s.log.length >= limit && limit < 30000)
+      choices.push(['more', '이력 더 불러오기'])
+    if (!choices.length) return toast('현재 이력에서 부모 커밋을 찾을 수 없습니다.')
+    options('펼칠 부모 커밋 선택', choices)
   },
+  showParents: (v) => revealParents(v.split(',')),
   treeGroup: async () => {
     const paths = s.trees.map((t) => t.path)
     if (paths.length < 2) return toast('추가로 열 워크트리가 없습니다.')
     const title = 'Worktrees · ' + paths[0]
+    if (
+      pref.groups[title] &&
+      !pref.autoTrees?.includes(title) &&
+      !confirm('같은 이름의 그룹을 워크트리 자동 그룹으로 바꿀까요?')
+    )
+      return
+    pref.autoTrees = [...new Set([...(pref.autoTrees || []), title])]
     pref.groups[title] = paths
     persist()
     tabs = [...tabs.filter((t) => !paths.includes(t)), ...paths]

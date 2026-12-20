@@ -203,6 +203,7 @@ async function change(op, data = {}, prompt) {
   toast('작업 완료 · ' + op)
 }
 function render() {
+  if (s && typeof syncTreeGroup === 'function') syncTreeGroup()
   document.body.classList.toggle('home', !s)
   document.title = (s ? s.name + ' · ' : '') + 'Fjord'
   $('#tabs').innerHTML =
@@ -425,6 +426,7 @@ function rows() {
     if (!q || [c.author, c.title, c.id].some((v) => v.toLowerCase().includes(q))) all.add(c.id)
   }
   if (viewState.expanded) for (const id of viewState.expanded) all.add(id)
+  viewState.visible = all
   const stride = typeof pref === 'undefined' ? 28 : pref.density || 28
   box.style.setProperty('--stride', stride + 'px')
   const visible = q || solo || hidden.size ? projected(s.log, all) : s.log
@@ -1026,7 +1028,7 @@ async function act(a, v = '', x, y) {
     return change(
       a,
       {},
-      (await api('undoKind')) === 'index'
+      (await api('undoKind', { mode: a })) === 'index'
         ? a === 'undo'
           ? '직전 스테이징 상태로 되돌릴까요?'
           : '스테이징 변경을 다시 적용할까요?'

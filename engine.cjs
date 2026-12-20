@@ -109,7 +109,7 @@ async function state(root, limit = 400) {
       '--format=%H%x00%P%x00%an%x00%at%x00%s',
     ),
     g('stash', 'list', '--format=%gd%x00%gs'),
-    g('worktree', 'list', '--porcelain'),
+    g('worktree', 'list', '--porcelain', '-z'),
     g('remote'),
     g('status', '-sb', '-uno', '--porcelain=v1'),
     g('ls-files', '--stage').then((s) =>
@@ -156,12 +156,12 @@ async function state(root, limit = 400) {
     stash: list(stash).map((l) => l.split('\0')),
     undo: list(undo).map((l) => l.split('\0')),
     trees: trees
-      .split('\n\n')
+      .split('\0\0')
       .filter(Boolean)
       .map((l) => ({
-        path: l.split('\n')[0].slice(9),
-        branch: l.match(/branch refs\/heads\/(.*)/)?.[1],
-        locked: l.includes('\nlocked'),
+        path: l.split('\0')[0].slice(9),
+        branch: l.match(/\0branch refs\/heads\/([^\0]+)/)?.[1],
+        locked: l.includes('\0locked'),
       })),
   }
 }
@@ -297,7 +297,7 @@ async function run(root, d, job) {
     case 'history':
       return g('log', '--follow', '--format=%h  %ad  %an  %s', '--date=short', '--', file(n))
     case 'undoKind':
-      return require('./undo.cjs').describe(root)
+      return require('./undo.cjs').describe(root, mode === 'redo')
     case 'stage':
       return require('./undo.cjs').indexChange(root, g, () => g('add', '-A', '--', d.all ? '.' : file(n)))
     case 'unstage':
@@ -317,15 +317,11 @@ async function run(root, d, job) {
       return require('./undo.cjs').move(root, g, op === 'redo')
     case 'commit': {
       check(v?.trim(), '커밋 메시지를 입력하세요.')
-      const before = await g('rev-parse', '--verify', 'HEAD').catch(() => '')
-      const result = await require('./operations.cjs').trace(root, 'commit', (env) =>
-        git(root, ['commit', ...(d.amend ? ['--amend'] : []), '-m', v], '', [0], env),
-      )
-      if (before && !d.amend)
-        await require('./undo.cjs')
-          .record(root, g, before.trim())
-          .catch(() => {})
-      return result
+      const apply = () =>
+        require('./operations.cjs').trace(root, 'commit', (env) =>
+          git(root, ['commit', ...(d.amend ? ['--amend'] : []), '-m', v], '', [0], env),
+        )
+      return d.amend ? apply() : require('./undo.cjs').commitChange(root, g, apply)
     }
     case 'switch':
       return g('switch', ref(n))
