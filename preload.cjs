@@ -1,12 +1,12 @@
-const {contextBridge,ipcRenderer}=require('electron')
-contextBridge.exposeInMainWorld('nativeTerminal',{
- open:(root,cols,rows)=>ipcRenderer.invoke('shell-open',root,cols,rows),
- input:(id,text)=>ipcRenderer.send('shell-input',id,text),
- resize:(id,cols,rows)=>ipcRenderer.send('shell-size',id,cols,rows),
- close:id=>ipcRenderer.send('shell-close',id),
- listen:callback=>ipcRenderer.on('shell-event',(_,id,text,exit)=>callback(id,text,exit))
+const { contextBridge, ipcRenderer } = require('electron')
+contextBridge.exposeInMainWorld('nativeTerminal', {
+  open: (root, cols, rows) => ipcRenderer.invoke('shell-open', root, cols, rows),
+  input: (id, text) => ipcRenderer.send('shell-input', id, text),
+  resize: (id, cols, rows) => ipcRenderer.send('shell-size', id, cols, rows),
+  close: (id) => ipcRenderer.send('shell-close', id),
+  listen: (callback) => ipcRenderer.on('shell-event', (_, id, text, exit) => callback(id, text, exit)),
 })
-contextBridge.exposeInMainWorld('preferences',{
- read:()=>ipcRenderer.sendSync('preferences-read'),
- save:values=>ipcRenderer.send('preferences-save',values)
+contextBridge.exposeInMainWorld('preferences', {
+  read: () => ipcRenderer.sendSync('preferences-read'),
+  save: (values) => ipcRenderer.send('preferences-save', values),
 })
